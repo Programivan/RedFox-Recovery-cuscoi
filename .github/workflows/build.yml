@@ -96,7 +96,7 @@ jobs:
           mka vendorbootimage bootimage recoveryimage -j$(nproc --all) || true
 
           mkdir -p /tmp/out_img
-          find / /home/runner/work/OrangeFox/out/target/product/ -maxdepth 4 \( -name \*OrangeFox*.img\ -o -name \*OrangeFox*.zip\ -o -name \*RedFox*.img\ -o -name \*RedFox*.zip\ \) -exec cp -v {} out_artifacts/ \; 2>/dev/null || true
+          find / /home/runner/work/OrangeFox/out/target/product/ -maxdepth 4 \( -name \*OrangeFox*.img\ -o -name \*OrangeFox*.zip\ -o -name \*RedFox*.img\ -o -name \*RedFox*.zip\ \) -exec cp -v {} /tmp/out_img/ \; 2>/dev/null || true
           ls -lh /tmp/out_img/
 
       - name: Upload RedFox Recovery Artifact
