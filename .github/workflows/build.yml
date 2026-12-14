@@ -28,7 +28,7 @@ jobs:
           git config --global user.email "pavelshiskalov0@gmail.com"
           git config --global color.ui false
           mkdir -p ~/work/OrangeFox
-          git clone https://gitlab.com ~/fox_sync
+          git clone https://https://gitlab.com ~/fox_sync
           cd ~/fox_sync
           ./orangefox_sync.sh --branch 12.1 --path ~/work/OrangeFox
 
@@ -40,7 +40,7 @@ jobs:
       - name: Build ARM64 Browser (Links + HTTPS) & Curl into Ramdisk
         run: |
           mkdir -p /tmp/alpine_arm64 && cd /tmp/alpine_arm64
-          curl -sL https://alpinelinux.org -o alpine.tar.gz
+          curl -sL https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/aarch64/alpine-minirootfs-3.20.3-aarch64.tar.gz -o alpine.tar.gz
           sudo tar -xzf alpine.tar.gz
           sudo cp /usr/bin/qemu-aarch64-static usr/bin/
           sudo cp /etc/resolv.conf etc/resolv.conf
