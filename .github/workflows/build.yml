@@ -28,7 +28,7 @@ jobs:
           git config --global user.email "pavelshiskalov0@gmail.com"
           git config --global color.ui false
           mkdir -p ~/work/OrangeFox
-          git clone https://https://gitlab.com ~/fox_sync
+          git clone https://gitlab.com/OrangeFox/sync.git ~/fox_sync
           cd ~/fox_sync
           ./orangefox_sync.sh --branch 12.1 --path ~/work/OrangeFox
 
