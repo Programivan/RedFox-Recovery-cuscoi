@@ -6,9 +6,9 @@
 #
 
 PRODUCT_MAKEFILES := \
-    $(LOCAL_DIR)/omni_cuscoi.mk
+    $(LOCAL_DIR)/fox_cuscoi.mk
 
 COMMON_LUNCH_CHOICES := \
-    omni_cuscoi-user \
-    omni_cuscoi-userdebug \
-    omni_cuscoi-eng
+    fox_cuscoi-user \
+    fox_cuscoi-userdebug \
+    fox_cuscoi-eng

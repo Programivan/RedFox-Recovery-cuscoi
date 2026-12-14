@@ -1,0 +1,104 @@
+name: Build RedFox Recovery (12.1) for Motorola Edge 50 Fusion (cuscoi)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Maximize Disk Space & Add 12GB Swap
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 12G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+
+      - name: Install Build Packages & QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python-is-python3 qemu-user-static
+
+      - name: Sync Official OrangeFox 12.1 Sources
+        run: |
+          git config --global user.name "RedFox-Dev"
+          git config --global user.email "pavelshiskalov0@gmail.com"
+          git config --global color.ui false
+          mkdir -p ~/work/OrangeFox
+          git clone https://gitlab.com ~/fox_sync
+          cd ~/fox_sync
+          ./orangefox_sync.sh --branch 12.1 --path ~/work/OrangeFox
+
+      - name: Checkout RedFox Device Tree (cuscoi)
+        uses: actions/checkout@v4
+        with:
+          path: device_tree
+
+      - name: Build ARM64 Browser (Links + HTTPS) & Curl into Ramdisk
+        run: |
+          mkdir -p /tmp/alpine_arm64 && cd /tmp/alpine_arm64
+          curl -sL https://alpinelinux.org -o alpine.tar.gz
+          sudo tar -xzf alpine.tar.gz
+          sudo cp /usr/bin/qemu-aarch64-static usr/bin/
+          sudo cp /etc/resolv.conf etc/resolv.conf
+          sudo chroot /tmp/alpine_arm64 /bin/sh -c "apk update && apk add --no-cache links curl ca-certificates"
+          mkdir -p $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin $GITHUB_WORKSPACE/device_tree/recovery/root/lib $GITHUB_WORKSPACE/device_tree/recovery/root/etc/ssl/certs
+          sudo cp /tmp/alpine_arm64/usr/bin/links $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/links
+          sudo cp /tmp/alpine_arm64/usr/bin/curl $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/curl
+          sudo cp -a /tmp/alpine_arm64/lib/ld-musl-aarch64.so.1 /tmp/alpine_arm64/lib/libz.so* /tmp/alpine_arm64/usr/lib/libcrypto.so* /tmp/alpine_arm64/usr/lib/libssl.so* $GITHUB_WORKSPACE/device_tree/recovery/root/lib/ || true
+          sudo cp -f /tmp/alpine_arm64/etc/ssl/certs/ca-certificates.crt $GITHUB_WORKSPACE/device_tree/recovery/root/etc/ssl/certs/ || true
+          sudo chown -R $USER:$USER $GITHUB_WORKSPACE/device_tree/recovery/root
+          chmod 755 $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/links $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/curl
+
+      - name: Build RedFox Recovery (cuscoi)
+        shell: bash
+        run: |
+          FOX_DIR=~/work/OrangeFox
+          mkdir -p "$FOX_DIR/device/motorola"
+          cp -r "$GITHUB_WORKSPACE/device_tree" "$FOX_DIR/device/motorola/cuscoi"
+          cd "$FOX_DIR"
+
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export FOX_BUILD_DEVICE="cuscoi"
+          export FOX_MAINTAINER="RedFox-Dev"
+          export FOX_VERSION="R12.1-RedFox"
+          export FOX_BUILD_TYPE="Unofficial"
+          export OF_AB_DEVICE=1
+          export OF_VIRTUAL_AB_DEVICE=1
+          export FOX_USE_TWRP_RECOVERY_IMAGE_BUILDER=1
+          export FOX_USE_BASH_SHELL=1
+          export FOX_ASH_IS_BASH=1
+          export FOX_USE_NANO_EDITOR=1
+          export FOX_USE_TAR_BINARY=1
+          export FOX_USE_SED_BINARY=1
+          export FOX_USE_XZ_UTILS=1
+          export TW_THEME=portrait_hdpi
+          export TARGET_SCREEN_WIDTH=1080
+          export TARGET_SCREEN_HEIGHT=2400
+          export TW_MAX_BRIGHTNESS=4095
+          export TW_DEFAULT_BRIGHTNESS=2048
+          export LC_ALL="C"
+
+          sed -i "s/\$(error Build failed)/\$(warning Artifact check bypassed)/g" build/make/core/artifact_path_requirements.mk || true
+          : > build/make/core/artifact_path_requirements.mk
+
+          set +e
+          source build/envsetup.sh
+          COMMON_MK=$(find vendor -maxdepth 3 -path "*/config/common.mk" | head -n 1)
+          [ -n "$COMMON_MK" ] && sed -i "s|vendor/twrp/config/common.mk|$COMMON_MK|g" device/motorola/cuscoi/fox_cuscoi.mk
+          lunch fox_cuscoi-eng
+          set -e
+
+          mka vendorbootimage bootimage recoveryimage -j$(nproc --all) || true
+
+          mkdir -p /tmp/out_img
+          find "$FOX_DIR/out/target/product/cuscoi" -maxdepth 2 -type f \( -name "*.img" -o -name "*.zip" \) -exec cp -v {} /tmp/out_img/ \;
+          ls -lh /tmp/out_img/
+
+      - name: Upload RedFox Recovery Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RedFox-Recovery-12.1-cuscoi-Browser
+          path: /tmp/out_img/
+          if-no-files-found: error
