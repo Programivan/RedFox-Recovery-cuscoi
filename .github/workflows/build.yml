@@ -96,7 +96,7 @@ jobs:
           mka vendorbootimage bootimage recoveryimage -j$(nproc --all) || true
 
           mkdir -p /tmp/out_img
-          find "$FOX_DIR/out/target/product/cuscoi" -maxdepth 2 -type f \( -name "*.img" -o -name "*.zip" \) -exec cp -v {} /tmp/out_img/ \;
+          find "$FOX_DIR/out/target/product/*" -maxdepth 2 -type f \( -name "*.img" -o -name "*.zip" \) -exec cp -v {} /tmp/out_img/ \;
           ls -lh /tmp/out_img/
 
       - name: Upload RedFox Recovery Artifact
