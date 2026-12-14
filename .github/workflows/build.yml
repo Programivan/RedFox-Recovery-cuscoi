@@ -67,7 +67,7 @@ jobs:
           export FOX_MAINTAINER="RedFox-Dev"
           export FOX_MAINTAINER_PATCH_VERSION="1"
           export FOX_BUILD_TYPE="Unofficial"
-          export OF_AB_DEVICE=1
+          export FOX_AB_DEVICE=1
           export FOX_VIRTUAL_AB_DEVICE=1
           export FOX_USE_TWRP_RECOVERY_IMAGE_BUILDER=1
           export FOX_USE_BASH_SHELL=1
