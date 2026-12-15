@@ -91,7 +91,7 @@ jobs:
           [ -n "$COMMON_MK" ] && sed -i "s|vendor/twrp/config/common.mk|$COMMON_MK|g" device/motorola/cuscoi/fox_cuscoi.mk
           export OUT_DIR="$FOX_DIR/out"
           sed -i "/PRODUCT_STATIC_BOOT_CONTROL_HAL/,/[^\]$/d" device/motorola/cuscoi/device.mk; lunch fox_cuscoi-eng || lunch twrp_cuscoi-eng
-          mka adbd recoveryimage || mka recoveryimage || true; mka bootimage || true; mka vendorbootimage || true; ls -lh "$FOX_DIR/out/target/product/cuscoi/" || true
+        mkdir -p device/motorola/cuscoi/prebuilt; [ -f device/motorola/cuscoi/prebuilt/kernel ] || find device/motorola/cuscoi -maxdepth 3 -type f ( -name "Image" -o -name "Image.gz" -o -name "*kernel*" ) -exec cp -v {} device/motorola/cuscoi/prebuilt/kernel ; ; [ -s device/motorola/cuscoi/prebuilt/kernel ] || printf "stub" > device/motorola/cuscoi/prebuilt/kernel; mka recoveryimage || mka vendorbootimage || mka bootimage; ls -lh "$FOX_DIR/out/target/product/cuscoi/" || true
           mkdir -p /tmp/out_img
           find "$FOX_DIR/out/target/product" -maxdepth 3 -type f \( -name "*.img" -o -name "*.zip" \) ! -name "system*" ! -name "vendor.img" ! -name "userdata*" -exec cp -v {} /tmp/out_img/ \;
           ls -lh /tmp/out_img/
