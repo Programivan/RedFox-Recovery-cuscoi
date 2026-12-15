@@ -93,8 +93,9 @@ jobs:
           sed -i "/PRODUCT_STATIC_BOOT_CONTROL_HAL/,/[^\]$/d" device/motorola/cuscoi/device.mk; lunch fox_cuscoi-eng || lunch twrp_cuscoi-eng
           mkdir -p device/motorola/cuscoi/prebuilt; cp -f device/motorola/cuscoi/Image device/motorola/cuscoi/prebuilt/kernel 2>/dev/null || cp -f device/motorola/cuscoi/Image.gz device/motorola/cuscoi/prebuilt/kernel 2>/dev/null || true; test -s device/motorola/cuscoi/prebuilt/kernel || printf "stub" > device/motorola/cuscoi/prebuilt/kernel; mka recoveryimage || mka vendorbootimage || mka bootimage; ls -lh "$FOX_DIR/out/target/product/cuscoi/" || true
           mkdir -p /tmp/out_img
-          find "$FOX_DIR/out/target/product" -maxdepth 3 -type f \( -name "*.img" -o -name "*.zip" \) ! -name "system*" ! -name "vendor.img" ! -name "userdata*" -exec cp -v {} /tmp/out_img/ \;
-          ls -lh /tmp/out_img/
+          cp -fv /home/runner/work/OrangeFox/out/target/product/cuscoi/*.img /home/runner/work/OrangeFox/out/target/product/cuscoi/*.zip /tmp/out_img/ 2>/dev/null || true
+          rm -f /tmp/out_img/system*.img /tmp/out_img/vendor.img /tmp/out_img/userdata*.img
+          ls -lh /home/runner/work/OrangeFox/out/target/product/cuscoi/ /tmp/out_img/
 
       - name: Upload RedFox Recovery Artifact
         uses: actions/upload-artifact@v4
