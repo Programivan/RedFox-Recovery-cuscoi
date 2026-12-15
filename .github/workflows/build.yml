@@ -86,7 +86,7 @@ jobs:
           sed -i "s/\$(error Build failed)/\$(warning Artifact check bypassed)/g" build/make/core/artifact_path_requirements.mk || true
           : > build/make/core/artifact_path_requirements.mk
 
-          source build/envsetup.sh
+          rm -f device/motorola/cuscoi/vendorsetup.sh; set +e; source build/envsetup.sh; set -e
           COMMON_MK=$(find vendor -maxdepth 3 -path "*/config/common.mk" | head -n 1)
           [ -n "$COMMON_MK" ] && sed -i "s|vendor/twrp/config/common.mk|$COMMON_MK|g" device/motorola/cuscoi/fox_cuscoi.mk
           export OUT_DIR="$FOX_DIR/out"
