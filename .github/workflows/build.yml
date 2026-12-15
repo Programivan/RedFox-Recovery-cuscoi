@@ -86,15 +86,15 @@ jobs:
           sed -i "s/\$(error Build failed)/\$(warning Artifact check bypassed)/g" build/make/core/artifact_path_requirements.mk || true
           : > build/make/core/artifact_path_requirements.mk
 
-        source build/envsetup.sh
-        COMMON_MK=$(find vendor -maxdepth 3 -path "*/config/common.mk" | head -n 1)
-        [ -n "$COMMON_MK" ] && sed -i "s|vendor/twrp/config/common.mk|$COMMON_MK|g" device/motorola/cuscoi/fox_cuscoi.mk
-        export OUT_DIR="$FOX_DIR/out"
-        lunch fox_cuscoi-eng || lunch twrp_cuscoi-eng
-        mka adbd vendorbootimage || mka vendorbootimage || mka recoveryimage
-        mkdir -p /tmp/out_img
-        find "$FOX_DIR/out/target/product" -maxdepth 3 -type f \( -name "*.img" -o -name "*.zip" \) ! -name "system*" ! -name "vendor.img" ! -name "userdata*" -exec cp -v {} /tmp/out_img/ \;
-        ls -lh /tmp/out_img/
+          source build/envsetup.sh
+          COMMON_MK=$(find vendor -maxdepth 3 -path "*/config/common.mk" | head -n 1)
+          [ -n "$COMMON_MK" ] && sed -i "s|vendor/twrp/config/common.mk|$COMMON_MK|g" device/motorola/cuscoi/fox_cuscoi.mk
+          export OUT_DIR="$FOX_DIR/out"
+          lunch fox_cuscoi-eng || lunch twrp_cuscoi-eng
+          mka adbd vendorbootimage || mka vendorbootimage || mka recoveryimage
+          mkdir -p /tmp/out_img
+          find "$FOX_DIR/out/target/product" -maxdepth 3 -type f \( -name "*.img" -o -name "*.zip" \) ! -name "system*" ! -name "vendor.img" ! -name "userdata*" -exec cp -v {} /tmp/out_img/ \;
+          ls -lh /tmp/out_img/
 
       - name: Upload RedFox Recovery Artifact
         uses: actions/upload-artifact@v4
