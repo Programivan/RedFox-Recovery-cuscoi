@@ -90,7 +90,7 @@ jobs:
           COMMON_MK=$(find vendor -maxdepth 3 -path "*/config/common.mk" | head -n 1)
           [ -n "$COMMON_MK" ] && sed -i "s|vendor/twrp/config/common.mk|$COMMON_MK|g" device/motorola/cuscoi/fox_cuscoi.mk
           export OUT_DIR="$FOX_DIR/out"
-          python3 -c "import re; p="device/motorola/cuscoi/device.mk"; t=open(p).read(); t=re.sub(r"PRODUCT_STATIC_BOOT_CONTROL_HAL\s*[:+?]?=.*(?:\\\n.*)*", "", t); open(p,"w").write(t)"; lunch fox_cuscoi-eng || lunch twrp_cuscoi-eng
+          sed -i "/PRODUCT_STATIC_BOOT_CONTROL_HAL/d" device/motorola/cuscoi/device.mk; lunch fox_cuscoi-eng || lunch twrp_cuscoi-eng
           mka adbd vendorbootimage || mka vendorbootimage || mka recoveryimage
           mkdir -p /tmp/out_img
           find "$FOX_DIR/out/target/product" -maxdepth 3 -type f \( -name "*.img" -o -name "*.zip" \) ! -name "system*" ! -name "vendor.img" ! -name "userdata*" -exec cp -v {} /tmp/out_img/ \;
