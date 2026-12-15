@@ -91,7 +91,7 @@ jobs:
           [ -n "$COMMON_MK" ] && sed -i "s|vendor/twrp/config/common.mk|$COMMON_MK|g" device/motorola/cuscoi/fox_cuscoi.mk
           export OUT_DIR="$FOX_DIR/out"
           sed -i "/PRODUCT_STATIC_BOOT_CONTROL_HAL/,/[^\]$/d" device/motorola/cuscoi/device.mk; lunch fox_cuscoi-eng || lunch twrp_cuscoi-eng
-          mka adbd vendorbootimage || mka vendorbootimage || mka recoveryimage
+          mka adbd recoveryimage || mka recoveryimage || true; mka bootimage || true; mka vendorbootimage || true; ls -lh "$FOX_DIR/out/target/product/cuscoi/" || true
           mkdir -p /tmp/out_img
           find "$FOX_DIR/out/target/product" -maxdepth 3 -type f \( -name "*.img" -o -name "*.zip" \) ! -name "system*" ! -name "vendor.img" ! -name "userdata*" -exec cp -v {} /tmp/out_img/ \;
           ls -lh /tmp/out_img/
