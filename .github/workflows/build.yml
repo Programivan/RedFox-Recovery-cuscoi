@@ -46,13 +46,13 @@ jobs:
           sudo cp /usr/bin/qemu-aarch64-static usr/bin/
           sudo cp /etc/resolv.conf etc/resolv.conf
           sudo chroot /tmp/alpine_arm64 /bin/sh -c "apk update && apk add --no-cache links curl ca-certificates"
-          mkdir -p $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin $GITHUB_WORKSPACE/device_tree/recovery/root/lib $GITHUB_WORKSPACE/device_tree/recovery/root/etc/ssl/certs
+          mkdir -p $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin $GITHUB_WORKSPACE/device_tree/recovery/root/lib $GITHUB_WORKSPACE/device_tree/recovery/root/system/etc/ssl/certs
           sudo cp /tmp/alpine_arm64/usr/bin/links $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/links
           sudo cp /tmp/alpine_arm64/usr/bin/curl $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/curl
           sudo cp -a /tmp/alpine_arm64/lib/ld-musl-aarch64.so.1 /tmp/alpine_arm64/lib/libz.so* /tmp/alpine_arm64/usr/lib/libcrypto.so* /tmp/alpine_arm64/usr/lib/libssl.so* $GITHUB_WORKSPACE/device_tree/recovery/root/lib/ || true
-          sudo cp -f /tmp/alpine_arm64/etc/ssl/certs/ca-certificates.crt $GITHUB_WORKSPACE/device_tree/recovery/root/etc/ssl/certs/ || true
+          sudo cp -f /tmp/alpine_arm64/etc/ssl/certs/ca-certificates.crt $GITHUB_WORKSPACE/device_tree/recovery/root/system/etc/ssl/certs/ || true
           sudo chown -R $USER:$USER $GITHUB_WORKSPACE/device_tree/recovery/root
-          chmod 755 $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/links $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/curl
+          chmod 755 $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/links $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/curl $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/set_permissive.sh
 
       - name: Build RedFox Recovery (cuscoi)
         shell: bash
@@ -80,7 +80,7 @@ jobs:
           export TARGET_SCREEN_WIDTH=1080
           export TARGET_SCREEN_HEIGHT=2400
           export TW_MAX_BRIGHTNESS=4095
-          export TW_DEFAULT_BRIGHTNESS=2048
+          export TW_DEFAULT_BRIGHTNESS=1780
           export LC_ALL="C"
 
           sed -i "s/\$(error Build failed)/\$(warning Artifact check bypassed)/g" build/make/core/artifact_path_requirements.mk || true
@@ -96,6 +96,43 @@ jobs:
           cp -fv /home/runner/work/OrangeFox/out/target/product/cuscoi/*.img /home/runner/work/OrangeFox/out/target/product/cuscoi/*.zip /tmp/out_img/ 2>/dev/null || true
           rm -f /tmp/out_img/system*.img /tmp/out_img/vendor.img /tmp/out_img/userdata*.img
           ls -lh /home/runner/work/OrangeFox/out/target/product/cuscoi/ /tmp/out_img/
+
+      - name: Verify Built Recovery Image & Ramdisk
+        shell: bash
+        run: |
+          python3 - <<'EOF'
+          import struct, subprocess, sys
+          img = "/tmp/out_img/recovery.img"
+          with open(img, "rb") as f:
+              magic = f.read(8)
+              k_sz, r_sz, os_ver, h_sz = struct.unpack("<4I", f.read(16))
+              f.seek(40)
+              h_ver, = struct.unpack("<I", f.read(4))
+              f.seek(4096)
+              rmagic = f.read(4)
+              f.seek(4096)
+              rdata = f.read(r_sz)
+          print(f"magic={magic} hdr_ver={h_ver} h_sz={h_sz} k_sz={k_sz} r_sz={r_sz} os_ver=0x{os_ver:08x} rmagic={rmagic}")
+          assert magic == b"ANDROID!", "Invalid boot magic"
+          assert h_ver == 4, f"Expected header v4, got {h_ver}"
+          assert k_sz == 0, f"Expected kernel_size=0, got {k_sz}"
+          assert rmagic == b"\x02!L\x18", f"Expected LZ4 legacy ramdisk, got {rmagic}"
+          with open("/tmp/r.lz4", "wb") as o:
+              o.write(rdata)
+          subprocess.check_call(["lz4", "-d", "-f", "/tmp/r.lz4", "/tmp/r.cpio"])
+          listing = subprocess.check_output("cpio -itv < /tmp/r.cpio 2>/dev/null", shell=True, text=True)
+          etc_lines = [l for l in listing.splitlines() if l.split()[-1] == "etc" or " etc ->" in l]
+          print("etc entry:", etc_lines)
+          assert any(l.startswith("l") and "/system/etc" in l for l in etc_lines), f"/etc is NOT a symlink to /system/etc: {etc_lines}"
+          assert "system/etc/recovery.fstab" in listing, "Missing system/etc/recovery.fstab"
+          assert "init.recovery.qcom.rc" in listing, "Missing init.recovery.qcom.rc"
+          assert "init.recovery.usb.rc" in listing, "Missing init.recovery.usb.rc"
+          assert "system/bin/set_permissive.sh" in listing, "Missing set_permissive.sh"
+          subprocess.check_call("mkdir -p /tmp/rchk && (cd /tmp/rchk && cpio -id < /tmp/r.cpio init.recovery.usb.rc 2>/dev/null)", shell=True)
+          usb_rc = open("/tmp/rchk/init.recovery.usb.rc").read()
+          assert "android_usb" not in usb_rc, "Legacy android_usb found in init.recovery.usb.rc!"
+          print("ALL RECOVERY SANITY CHECKS PASSED")
+          EOF
 
       - name: Upload RedFox Recovery Artifact
         uses: actions/upload-artifact@v4

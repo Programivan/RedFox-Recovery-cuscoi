@@ -24,6 +24,7 @@ PRODUCT_MANUFACTURER := motorola
 PRODUCT_GMS_CLIENTID_BASE := android-motorola
 
 PRODUCT_BUILD_PROP_OVERRIDES += \
-    PRIVATE_BUILD_DESC="cuscoi-user 15 VUUIS35HV-W1-ST23 5f2c0a release-keys"
+    TARGET_PRODUCT=cuscoi_g \
+    PRIVATE_BUILD_DESC="cuscoi_g-user 16 W1UUIS36H.110-42-6 e50f31-873946 release-keys"
 
-BUILD_FINGERPRINT := motorola/cuscoi/cuscoi:15/VUUIS35HV-W1-ST23/5f2c0a:user/release-keys
+BUILD_FINGERPRINT := motorola/cuscoi_g/cuscoi:16/W1UUIS36H.110-42-6/e50f31-873946:user/release-keys
