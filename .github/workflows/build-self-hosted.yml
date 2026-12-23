@@ -35,25 +35,71 @@ jobs:
           swapon --show || true
           df -h "$HOME" /tmp
 
-      - name: Ensure Build Packages & QEMU Are Installed
+      - name: Ensure Build Packages & QEMU Are Installed (Arch / Debian)
         shell: bash
         run: |
-          PKGS=(bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python-is-python3 qemu-user-static cpio lz4 binutils)
-          MISSING=()
-          for pkg in "${PKGS[@]}"; do
-            dpkg -s "$pkg" >/dev/null 2>&1 || MISSING+=("$pkg")
+          if [ -f /etc/os-release ]; then
+            . /etc/os-release
+            echo "OS: ${PRETTY_NAME:-$ID}"
+          fi
+          # Verify essential tools first
+          REQ_CMDS=(bc bison flex gperf gcc g++ make git curl lz4 cpio readelf python3 rsync zip unzip xsltproc ccache)
+          MISSING_CMDS=()
+          for c in "${REQ_CMDS[@]}"; do
+            command -v "$c" >/dev/null 2>&1 || MISSING_CMDS+=("$c")
           done
-          if [ "${#MISSING[@]}" -eq 0 ]; then
-            echo "All required build packages are already installed."
-          else
-            echo "Missing packages: ${MISSING[*]}"
-            if sudo -n true 2>/dev/null; then
-              sudo apt-get update
-              sudo apt-get install -y "${MISSING[@]}"
+
+          if command -v pacman >/dev/null 2>&1; then
+            echo "Detected Arch Linux (pacman)."
+            ARCH_PKGS=(base-devel bc bison flex gperf ccache curl git gnupg imagemagick libxml2 libxslt lz4 lzop rsync schedtool squashfs-tools zip unzip zlib python cpio binutils openssl ncurses sdl12-compat qemu-user-static)
+            MISSING_PKGS=()
+            for p in "${ARCH_PKGS[@]}"; do
+              pacman -Qi "$p" >/dev/null 2>&1 || MISSING_PKGS+=("$p")
+            done
+            if [ "${#MISSING_PKGS[@]}" -eq 0 ] && [ "${#MISSING_CMDS[@]}" -eq 0 ]; then
+              echo "All required Arch Linux packages are already installed."
             else
-              echo "::error::Missing packages and passwordless sudo is not configured. Please install manually: sudo apt-get install -y ${MISSING[*]}"
+              echo "Missing Arch packages: ${MISSING_PKGS[*]} (missing cmds: ${MISSING_CMDS[*]})"
+              if sudo -n true 2>/dev/null; then
+                sudo pacman -Sy --needed --noconfirm "${MISSING_PKGS[@]}" || true
+              else
+                echo "::warning::Passwordless sudo unavailable. If build fails, run manually: sudo pacman -S --needed ${MISSING_PKGS[*]}"
+              fi
+              STILL_MISSING=()
+              for c in "${REQ_CMDS[@]}"; do
+                command -v "$c" >/dev/null 2>&1 || STILL_MISSING+=("$c")
+              done
+              if [ "${#STILL_MISSING[@]}" -gt 0 ]; then
+                echo "::error::Still missing required commands: ${STILL_MISSING[*]}"
+                exit 1
+              fi
+            fi
+          elif command -v dpkg >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+            echo "Detected Debian/Ubuntu (apt-get)."
+            PKGS=(bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python-is-python3 qemu-user-static cpio lz4 binutils)
+            MISSING=()
+            for pkg in "${PKGS[@]}"; do
+              dpkg -s "$pkg" >/dev/null 2>&1 || MISSING+=("$pkg")
+            done
+            if [ "${#MISSING[@]}" -gt 0 ]; then
+              if sudo -n true 2>/dev/null; then
+                sudo apt-get update
+                sudo apt-get install -y "${MISSING[@]}"
+              else
+                echo "::error::Missing packages and passwordless sudo is unavailable. Run: sudo apt-get install -y ${MISSING[*]}"
+                exit 1
+              fi
+            fi
+          else
+            if [ "${#MISSING_CMDS[@]}" -gt 0 ]; then
+              echo "::error::Unsupported distro and missing required commands: ${MISSING_CMDS[*]}"
               exit 1
             fi
+          fi
+
+          # Check multilib/32-bit compatibility hint on Arch
+          if command -v pacman >/dev/null 2>&1; then
+            pacman -Qi lib32-glibc >/dev/null 2>&1 || echo "::warning::lib32-glibc not installed (enable [multilib] in /etc/pacman.conf if any 32-bit tool fails)."
           fi
 
       - name: Sync Official OrangeFox 12.1 Sources (Persistent)
@@ -107,6 +153,14 @@ jobs:
           mkdir -p "$TREE_ROOT/system/bin" "$TREE_ROOT/lib" "$TREE_ROOT/system/etc/ssl/certs"
 
           if [ ! -f "$CACHE_DIR/system/bin/links" ] || [ ! -f "$CACHE_DIR/system/bin/curl" ] || [ "$FORCE_SYNC" = "true" ]; then
+            QEMU_BIN=$(command -v qemu-aarch64-static || true)
+            if [ -z "$QEMU_BIN" ] && [ -x /usr/bin/qemu-aarch64-static ]; then
+              QEMU_BIN=/usr/bin/qemu-aarch64-static
+            fi
+            if [ -z "$QEMU_BIN" ]; then
+              echo "::error::qemu-aarch64-static not found. On Arch Linux run: sudo pacman -S --needed qemu-user-static"
+              exit 1
+            fi
             if ! sudo -n true 2>/dev/null; then
               echo "::error::Alpine cache not found at $CACHE_DIR and passwordless sudo is unavailable for chroot."
               exit 1
@@ -116,9 +170,9 @@ jobs:
             mkdir -p "$TMP_ALPINE"
             curl -sL https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/aarch64/alpine-minirootfs-3.20.3-aarch64.tar.gz -o "$TMP_ALPINE/alpine.tar.gz"
             sudo tar -xzf "$TMP_ALPINE/alpine.tar.gz" -C "$TMP_ALPINE"
-            sudo cp /usr/bin/qemu-aarch64-static "$TMP_ALPINE/usr/bin/"
+            sudo cp "$QEMU_BIN" "$TMP_ALPINE/usr/bin/qemu-aarch64-static"
             sudo cp /etc/resolv.conf "$TMP_ALPINE/etc/resolv.conf"
-            sudo chroot "$TMP_ALPINE" /bin/sh -c "apk update && apk add --no-cache links curl ca-certificates"
+            sudo chroot "$TMP_ALPINE" /usr/bin/qemu-aarch64-static /bin/sh -c "apk update && apk add --no-cache links curl ca-certificates"
 
             rm -rf "$CACHE_DIR"
             mkdir -p "$CACHE_DIR/system/bin" "$CACHE_DIR/lib" "$CACHE_DIR/system/etc/ssl/certs"
@@ -232,18 +286,22 @@ jobs:
           mka recoveryimage || mka vendorbootimage || mka bootimage
 
           PROD_OUT="$OUT_DIR/target/product/cuscoi"
-          rm -rf /tmp/out_img
-          mkdir -p /tmp/out_img
-          cp -fv "$PROD_OUT"/*.img "$PROD_OUT"/*.zip /tmp/out_img/ 2>/dev/null || true
-          rm -f /tmp/out_img/system*.img /tmp/out_img/vendor.img /tmp/out_img/userdata*.img
-          ls -lh "$PROD_OUT/" /tmp/out_img/
+          OUT_IMG="$HOME/work/out_img"
+          rm -rf "$OUT_IMG"
+          mkdir -p "$OUT_IMG"
+          cp -fv "$PROD_OUT"/*.img "$PROD_OUT"/*.zip "$OUT_IMG/" 2>/dev/null || true
+          rm -f "$OUT_IMG"/system*.img "$OUT_IMG"/vendor.img "$OUT_IMG"/userdata*.img
+          ls -lh "$PROD_OUT/" "$OUT_IMG/"
 
       - name: Verify Built Recovery Image & Ramdisk
         shell: bash
         run: |
           python3 - <<'EOF'
           import os, struct, subprocess
-          img = "/tmp/out_img/recovery.img"
+          home = os.environ["HOME"]
+          vdir = os.path.join(home, "work", "verify_tmp")
+          os.makedirs(vdir, exist_ok=True)
+          img = os.path.join(home, "work", "out_img", "recovery.img")
           with open(img, "rb") as f:
               magic = f.read(8)
               k_sz, r_sz, os_ver, h_sz = struct.unpack("<4I", f.read(16))
@@ -258,10 +316,12 @@ jobs:
           assert h_ver == 4, f"Expected header v4, got {h_ver}"
           assert k_sz == 0, f"Expected kernel_size=0, got {k_sz}"
           assert rmagic == b"\x02!L\x18", f"Expected LZ4 legacy ramdisk, got {rmagic}"
-          with open("/tmp/r.lz4", "wb") as o:
+          r_lz4 = os.path.join(vdir, "r.lz4")
+          r_cpio = os.path.join(vdir, "r.cpio")
+          with open(r_lz4, "wb") as o:
               o.write(rdata)
-          subprocess.check_call(["lz4", "-d", "-f", "/tmp/r.lz4", "/tmp/r.cpio"])
-          listing = subprocess.check_output("cpio -itv < /tmp/r.cpio 2>/dev/null", shell=True, text=True)
+          subprocess.check_call(["lz4", "-d", "-f", r_lz4, r_cpio])
+          listing = subprocess.check_output(f"cpio -itv < '{r_cpio}' 2>/dev/null", shell=True, text=True)
           etc_lines = [l for l in listing.splitlines() if l.split()[-1] == "etc" or " etc ->" in l]
           print("etc entry:", etc_lines)
           assert any(l.startswith("l") and "/system/etc" in l for l in etc_lines), f"/etc is NOT a symlink to /system/etc: {etc_lines}"
@@ -282,8 +342,8 @@ jobs:
           ]:
               assert req in listing, f"Missing {req}"
 
-          root = "/tmp/rchk"
-          subprocess.check_call(f"rm -rf {root} && mkdir -p {root} && (cd {root} && cpio -idmu < /tmp/r.cpio 2>/dev/null || true)", shell=True)
+          root = os.path.join(vdir, "rchk")
+          subprocess.check_call(f"rm -rf '{root}' && mkdir -p '{root}' && (cd '{root}' && cpio -idmu < '{r_cpio}' 2>/dev/null || true)", shell=True)
           usb_rc = open(f"{root}/init.recovery.usb.rc").read()
           assert "android_usb" not in usb_rc, "Legacy android_usb found in init.recovery.usb.rc!"
           fstab = open(f"{root}/system/etc/recovery.fstab").read()
@@ -336,5 +396,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: RedFox-Recovery-12.1-cuscoi-SelfHosted
-          path: /tmp/out_img/
+          path: ~/work/out_img/
           if-no-files-found: error
