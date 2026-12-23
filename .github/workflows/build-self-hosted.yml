@@ -179,7 +179,7 @@ jobs:
             sudo tar -xzf "$TMP_ALPINE/alpine.tar.gz" -C "$TMP_ALPINE"
             sudo cp "$QEMU_BIN" "$TMP_ALPINE/usr/bin/qemu-aarch64-static"
             sudo cp /etc/resolv.conf "$TMP_ALPINE/etc/resolv.conf"
-            sudo chroot "$TMP_ALPINE" /usr/bin/qemu-aarch64-static /bin/sh -c "apk update && apk add --no-cache links curl ca-certificates"
+            sudo chroot "$TMP_ALPINE" /usr/bin/qemu-aarch64-static /bin/sh -c "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; /sbin/apk update && /sbin/apk add --no-cache links curl ca-certificates"
 
             rm -rf "$CACHE_DIR"
             mkdir -p "$CACHE_DIR/system/bin" "$CACHE_DIR/lib" "$CACHE_DIR/system/etc/ssl/certs"
