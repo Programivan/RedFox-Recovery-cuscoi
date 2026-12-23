@@ -9,6 +9,6 @@ PRODUCT_MAKEFILES := \
     $(LOCAL_DIR)/fox_cuscoi.mk
 
 COMMON_LUNCH_CHOICES := \
-    fox_cuscoi-bp2a-user \
-    fox_cuscoi-bp2a-userdebug \
-    fox_cuscoi-bp2a-eng
+    fox_cuscoi-user \
+    fox_cuscoi-userdebug \
+    fox_cuscoi-eng

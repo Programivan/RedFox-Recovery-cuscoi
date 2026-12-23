@@ -16,7 +16,7 @@ log_print() {
     echo "$1:$SCRIPTNAME::$2" >> "$LOGFILE"
 }
 
-log_print "I" "Starting $SCRIPTNAME for cuscoi (fox_16.0)..."
+log_print "I" "Starting $SCRIPTNAME for cuscoi (fox_14.1)..."
 
 # Guard fastboot / fastbootd modes so decryption services are not started there
 BOOTMODE=$(getprop ro.boot.mode)

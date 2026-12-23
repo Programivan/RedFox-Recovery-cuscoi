@@ -1,0 +1,503 @@
+name: Build RedFox Recovery (fox_14.1) - Self-Hosted (cuscoi)
+
+on:
+  workflow_dispatch:
+    inputs:
+      git_ref:
+        description: "Device tree branch or tag to build"
+        required: false
+        type: string
+        default: "fox_14.1"
+      cleanup_old_trees:
+        description: "Delete old ~/work/OrangeFox (12.1) and ~/work/OrangeFox16 (16.0) trees"
+        required: false
+        type: boolean
+        default: false
+      force_sync:
+        description: "Re-sync OrangeFox 14.1 sources even if already present"
+        required: false
+        type: boolean
+        default: false
+      clean_out:
+        description: "Clean out/target/product/cuscoi before building"
+        required: false
+        type: boolean
+        default: false
+      use_ccache:
+        description: "Enable persistent ccache (25G) in $HOME/.ccache"
+        required: false
+        type: boolean
+        default: true
+
+jobs:
+  build:
+    # Targets self-hosted runner "ZalupaYebychayaNa2yadraPetuh2020m" (labels: self-hosted, Linux, X64)
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 360
+    steps:
+      - name: Kill Orphaned Build Processes & Optionally Clean Old Trees
+        shell: bash
+        env:
+          CLEANUP_OLD: ${{ inputs.cleanup_old_trees }}
+        run: |
+          echo "Host: $(uname -n) | User: $(id -un)"
+          # Kill any lingering soong_build/soong_ui left behind by previously cancelled runs
+          if pgrep -x soong_build >/dev/null 2>&1 || pgrep -x soong_ui >/dev/null 2>&1; then
+            echo "Stopping orphaned soong_build/soong_ui processes..."
+            pkill -9 -x soong_build || true
+            pkill -9 -x soong_ui || true
+            sleep 2
+          fi
+
+          if [ "$CLEANUP_OLD" = "true" ]; then
+            echo "Disk usage BEFORE cleanup:"
+            df -h "$HOME"
+            for d in \
+              "$HOME/work/OrangeFox" \
+              "$HOME/work/OrangeFox16" \
+              "$HOME/work/out_img" \
+              "$HOME/work/out_img_16" \
+              "$HOME/work/verify_tmp" \
+              "$HOME/work/verify_tmp_16"; do
+              if [ -e "$d" ]; then
+                echo "Removing old directory: $d"
+                rm -rf "$d"
+              fi
+            done
+            echo "Disk usage AFTER cleanup:"
+            df -h "$HOME"
+          else
+            df -h "$HOME" /tmp
+          fi
+
+          uname -a
+          echo "CPU cores: $(nproc)"
+          free -h
+          swapon --show || true
+          AVAIL_KB=$(df -Pk "$HOME" | awk 'NR==2 {print $4}')
+          AVAIL_GB=$((AVAIL_KB / 1024 / 1024))
+          echo "Available space on $HOME: ${AVAIL_GB} GiB"
+          if [ ! -f "$HOME/work/OrangeFox14/.redfox_sync_done" ] && [ "$AVAIL_GB" -lt 45 ]; then
+            echo "::error::Insufficient free space on $HOME for fox_14.1 minimal sync (${AVAIL_GB} GiB available, need >= 45 GiB)."
+            exit 1
+          fi
+
+      - name: Ensure Build Packages & Fonts Are Installed (Arch / Debian)
+        shell: bash
+        run: |
+          if [ -f /etc/os-release ]; then
+            . /etc/os-release
+            echo "OS: ${PRETTY_NAME:-$ID}"
+          fi
+          REQ_CMDS=(bc bison flex gperf gcc g++ make git curl lz4 cpio readelf python3 rsync zip unzip xsltproc ccache patch)
+          MISSING_CMDS=()
+          for c in "${REQ_CMDS[@]}"; do
+            command -v "$c" >/dev/null 2>&1 || MISSING_CMDS+=("$c")
+          done
+
+          if command -v pacman >/dev/null 2>&1; then
+            echo "Detected Arch Linux (pacman)."
+            ARCH_PKGS=(base-devel bc bison flex gperf ccache curl git gnupg imagemagick libxml2 libxslt lz4 lzop rsync schedtool squashfs-tools zip unzip zlib python cpio binutils openssl ncurses sdl12-compat qemu-user-static fontconfig ttf-dejavu)
+            MISSING_PKGS=()
+            for p in "${ARCH_PKGS[@]}"; do
+              pacman -Qi "$p" >/dev/null 2>&1 || MISSING_PKGS+=("$p")
+            done
+            if [ "${#MISSING_PKGS[@]}" -gt 0 ] || [ "${#MISSING_CMDS[@]}" -gt 0 ]; then
+              echo "Missing Arch packages: ${MISSING_PKGS[*]} (missing cmds: ${MISSING_CMDS[*]})"
+              if sudo -n true 2>/dev/null; then
+                sudo pacman -Sy --needed --noconfirm "${MISSING_PKGS[@]}" || true
+              else
+                echo "::warning::Passwordless sudo unavailable. If build fails, run: sudo pacman -S --needed ${MISSING_PKGS[*]}"
+              fi
+              STILL_MISSING=()
+              for c in "${REQ_CMDS[@]}"; do
+                command -v "$c" >/dev/null 2>&1 || STILL_MISSING+=("$c")
+              done
+              if [ "${#STILL_MISSING[@]}" -gt 0 ]; then
+                echo "::error::Still missing required commands: ${STILL_MISSING[*]}"
+                exit 1
+              fi
+            else
+              echo "All required Arch Linux packages are already installed."
+            fi
+          elif command -v dpkg >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+            echo "Detected Debian/Ubuntu (apt-get)."
+            PKGS=(bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python-is-python3 qemu-user-static cpio lz4 binutils fontconfig fonts-dejavu-core patch)
+            MISSING=()
+            for pkg in "${PKGS[@]}"; do
+              dpkg -s "$pkg" >/dev/null 2>&1 || MISSING+=("$pkg")
+            done
+            if [ "${#MISSING[@]}" -gt 0 ]; then
+              if sudo -n true 2>/dev/null; then
+                sudo apt-get update
+                sudo apt-get install -y "${MISSING[@]}"
+              else
+                echo "::error::Missing packages and passwordless sudo unavailable. Run: sudo apt-get install -y ${MISSING[*]}"
+                exit 1
+              fi
+            fi
+          elif [ "${#MISSING_CMDS[@]}" -gt 0 ]; then
+            echo "::error::Unsupported distro and missing required commands: ${MISSING_CMDS[*]}"
+            exit 1
+          fi
+
+          if ! command -v fc-list >/dev/null 2>&1 || [ -z "$(fc-list 2>/dev/null | head -n 1)" ]; then
+            echo "::error::No system fonts found via fc-list (Java ImageGenerator will fail). On Arch run: sudo pacman -S --needed fontconfig ttf-dejavu && fc-cache -fv"
+            exit 1
+          fi
+
+      - name: Sync Official OrangeFox 14.1 Minimal Sources (Persistent)
+        shell: bash
+        env:
+          FORCE_SYNC: ${{ inputs.force_sync }}
+        run: |
+          FOX_DIR="$HOME/work/OrangeFox14"
+          SYNC_DIR="$HOME/fox_sync"
+          mkdir -p "$HOME/work" "$HOME/bin"
+          export PATH="$HOME/bin:$PATH"
+
+          if ! command -v repo >/dev/null 2>&1; then
+            curl -sL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
+            chmod a+x "$HOME/bin/repo"
+          fi
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+          if [ -z "$(git config --global user.name || true)" ]; then
+            git config --global user.name "RedFox-Dev"
+          fi
+          if [ -z "$(git config --global user.email || true)" ]; then
+            git config --global user.email "programivan@users.noreply.github.com"
+          fi
+          git config --global color.ui false
+
+          SYNC_MARKER="$FOX_DIR/.redfox_sync_done"
+          if [ ! -f "$SYNC_MARKER" ] && [ -f "$FOX_DIR/build/envsetup.sh" ] && [ -f "$FOX_DIR/bootable/recovery/Android.mk" ] && [ -d "$FOX_DIR/device/qcom" ]; then
+            touch "$SYNC_MARKER"
+          fi
+
+          if [ -f "$SYNC_MARKER" ] && [ "$FORCE_SYNC" != "true" ]; then
+            echo "Reusing complete OrangeFox 14.1 minimal source tree at $FOX_DIR."
+          else
+            if [ ! -d "$SYNC_DIR/.git" ]; then
+              git clone https://gitlab.com/OrangeFox/sync.git "$SYNC_DIR"
+            else
+              git -C "$SYNC_DIR" pull --ff-only || true
+            fi
+            cd "$SYNC_DIR"
+            ./orangefox_sync.sh --branch 14.1 --path "$FOX_DIR"
+            touch "$SYNC_MARKER"
+          fi
+
+      - name: Checkout RedFox Device Tree (cuscoi)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.git_ref || 'fox_14.1' }}
+          path: device_tree
+          clean: true
+
+      - name: Reuse/Build ARM64 Browser (Links + HTTPS) & Curl into Ramdisk
+        shell: bash
+        env:
+          FORCE_SYNC: ${{ inputs.force_sync }}
+        run: |
+          CACHE_DIR="$HOME/work/redfox_alpine_cache"
+          TREE_ROOT="$GITHUB_WORKSPACE/device_tree/recovery/root"
+          mkdir -p "$TREE_ROOT/system/bin" "$TREE_ROOT/lib" "$TREE_ROOT/system/etc/ssl/certs"
+
+          if [ ! -f "$CACHE_DIR/system/bin/links" ] || [ ! -f "$CACHE_DIR/system/bin/curl" ] || [ "$FORCE_SYNC" = "true" ]; then
+            QEMU_BIN=$(command -v qemu-aarch64-static || true)
+            if [ -z "$QEMU_BIN" ] && [ -x /usr/bin/qemu-aarch64-static ]; then
+              QEMU_BIN=/usr/bin/qemu-aarch64-static
+            fi
+            if [ -z "$QEMU_BIN" ]; then
+              echo "::error::qemu-aarch64-static not found. On Arch run: sudo pacman -S --needed qemu-user-static"
+              exit 1
+            fi
+            if ! sudo -n true 2>/dev/null; then
+              echo "::error::Alpine cache not found at $CACHE_DIR and passwordless sudo is unavailable for chroot."
+              exit 1
+            fi
+            TMP_ALPINE="$HOME/work/alpine_arm64_tmp"
+            sudo rm -rf "$TMP_ALPINE"
+            mkdir -p "$TMP_ALPINE"
+            curl -fSL https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/aarch64/alpine-minirootfs-3.20.3-aarch64.tar.gz -o "$TMP_ALPINE/alpine.tar.gz"
+            sudo tar -xzf "$TMP_ALPINE/alpine.tar.gz" -C "$TMP_ALPINE"
+            sudo cp "$QEMU_BIN" "$TMP_ALPINE/usr/bin/qemu-aarch64-static"
+            sudo cp /etc/resolv.conf "$TMP_ALPINE/etc/resolv.conf"
+            sudo chroot "$TMP_ALPINE" /usr/bin/qemu-aarch64-static /bin/sh -c "export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; /sbin/apk update && /sbin/apk add --no-cache links curl ca-certificates"
+
+            rm -rf "$CACHE_DIR"
+            mkdir -p "$CACHE_DIR/system/bin" "$CACHE_DIR/lib" "$CACHE_DIR/system/etc/ssl/certs"
+            sudo cp "$TMP_ALPINE/usr/bin/links" "$CACHE_DIR/system/bin/links"
+            sudo cp "$TMP_ALPINE/usr/bin/curl" "$CACHE_DIR/system/bin/curl"
+            sudo cp -Lf "$TMP_ALPINE"/lib/ld-musl-aarch64.so.1 "$TMP_ALPINE"/lib/libz.so* "$TMP_ALPINE"/usr/lib/libcrypto.so* "$TMP_ALPINE"/usr/lib/libssl.so* "$CACHE_DIR/lib/" || true
+            sudo cp -f "$TMP_ALPINE/etc/ssl/certs/ca-certificates.crt" "$CACHE_DIR/system/etc/ssl/certs/" || true
+            sudo chown -R "$(id -u):$(id -g)" "$CACHE_DIR"
+            sudo rm -rf "$TMP_ALPINE"
+          else
+            echo "Reusing cached ARM64 links/curl from $CACHE_DIR"
+          fi
+
+          cp -af "$CACHE_DIR/system/bin/links" "$CACHE_DIR/system/bin/curl" "$TREE_ROOT/system/bin/"
+          cp -af "$CACHE_DIR/lib/"* "$TREE_ROOT/lib/" || true
+          find "$TREE_ROOT/lib" -xtype l -delete || true
+          cp -f "$CACHE_DIR/system/etc/ssl/certs/ca-certificates.crt" "$TREE_ROOT/system/etc/ssl/certs/" || true
+
+          chmod 755 \
+            "$TREE_ROOT/system/bin/links" \
+            "$TREE_ROOT/system/bin/curl" \
+            "$TREE_ROOT/system/bin/set_permissive.sh" \
+            "$TREE_ROOT/system/bin/prepdecrypt.sh" \
+            "$TREE_ROOT/system/bin/init_adsp.sh" \
+            "$TREE_ROOT/vendor/bin/qseecomd" \
+            "$TREE_ROOT/vendor/bin/hw/android.hardware.gatekeeper-service-qti" \
+            "$TREE_ROOT/vendor/bin/hw/android.hardware.security.keymint-service-qti" \
+            "$TREE_ROOT/vendor/bin/hw/vendor.qti.hardware.qseecom@1.0-service"
+
+      - name: Build RedFox Recovery fox_14.1 (cuscoi)
+        shell: bash
+        env:
+          CLEAN_OUT: ${{ inputs.clean_out }}
+          USE_CCACHE_IN: ${{ inputs.use_ccache }}
+        run: |
+          FOX_DIR="$HOME/work/OrangeFox14"
+          export OUT_DIR="$FOX_DIR/out"
+          mkdir -p "$FOX_DIR/device/motorola"
+          rm -rf "$FOX_DIR/device/motorola/cuscoi"
+          cp -r "$GITHUB_WORKSPACE/device_tree" "$FOX_DIR/device/motorola/cuscoi"
+
+          if [ "$CLEAN_OUT" = "true" ]; then
+            echo "Cleaning $OUT_DIR/target/product/cuscoi..."
+            rm -rf "$OUT_DIR/target/product/cuscoi"
+          else
+            rm -f \
+              "$OUT_DIR/target/product/cuscoi/ramdisk-recovery.img" \
+              "$OUT_DIR/target/product/cuscoi/recovery.img" || true
+          fi
+
+          # Apply OrangeFox built-in pure Black theme and native 1080x2400 declared resolution
+          THEME_ROOT="$FOX_DIR/bootable/recovery/gui/theme/portrait_hdpi"
+          if [ -f "$THEME_ROOT/themes/styles/Black.xml" ]; then
+            cp -f "$THEME_ROOT/themes/styles/Black.xml" "$THEME_ROOT/themes/style.xml"
+            echo "Applied Black.xml as default OrangeFox theme"
+          fi
+          if [ -f "$THEME_ROOT/ui.xml" ]; then
+            sed -i 's/height="1920"/height="2400"/g' "$THEME_ROOT/ui.xml"
+          fi
+          if [ -f "$THEME_ROOT/splash.xml" ]; then
+            sed -i 's/h="1920"/h="2400"/g; s/screen_height" value="1920"/screen_height" value="2400"/g' "$THEME_ROOT/splash.xml"
+          fi
+
+          cd "$FOX_DIR"
+
+          if [ "$USE_CCACHE_IN" = "true" ] && command -v ccache >/dev/null 2>&1; then
+            export USE_CCACHE=1
+            export CCACHE_EXEC="$(command -v ccache)"
+            export CCACHE_DIR="$HOME/.ccache"
+            mkdir -p "$CCACHE_DIR"
+            ccache -M 25G
+          fi
+
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export FOX_BUILD_DEVICE="cuscoi"
+          export FOX_MAINTAINER="RedFox-Dev"
+          export FOX_MAINTAINER_PATCH_VERSION="1"
+          export FOX_BUILD_TYPE="Unofficial"
+          export FOX_AB_DEVICE=1
+          export FOX_VIRTUAL_AB_DEVICE=1
+          export OF_AB_DEVICE_WITH_RECOVERY_PARTITION=1
+          export FOX_USE_TWRP_RECOVERY_IMAGE_BUILDER=1
+          export FOX_USE_BASH_SHELL=1
+          export FOX_ASH_IS_BASH=1
+          export FOX_USE_NANO_EDITOR=1
+          export FOX_USE_TAR_BINARY=1
+          export FOX_USE_SED_BINARY=1
+          export FOX_USE_XZ_UTILS=1
+          export TW_THEME=portrait_hdpi
+          export TARGET_SCREEN_WIDTH=1080
+          export TARGET_SCREEN_HEIGHT=2400
+          export OF_SCREEN_H=2400
+          export OF_STATUS_H=100
+          export OF_STATUS_INDENT_LEFT=48
+          export OF_STATUS_INDENT_RIGHT=48
+          export OF_HIDE_NOTCH=1
+          export OF_CLOCK_POS=0
+          export TW_MAX_BRIGHTNESS=4095
+          export TW_DEFAULT_BRIGHTNESS=1780
+          export WITH_DEXPREOPT=false
+          export _JAVA_OPTIONS="-Xmx4g"
+          export LC_ALL="C"
+
+          if [ -f build/make/core/artifact_path_requirements.mk ]; then
+            : > build/make/core/artifact_path_requirements.mk
+          fi
+
+          rm -f device/motorola/cuscoi/vendorsetup.sh
+          set +e
+          source build/envsetup.sh
+          set -e
+          COMMON_MK=$(find vendor -maxdepth 3 -path "*/config/common.mk" | head -n 1)
+          [ -n "$COMMON_MK" ] && sed -i "s|vendor/twrp/config/common.mk|$COMMON_MK|g" device/motorola/cuscoi/fox_cuscoi.mk
+          sed -i "/PRODUCT_STATIC_BOOT_CONTROL_HAL/,/[^\]$/d" device/motorola/cuscoi/device.mk
+
+          lunch fox_cuscoi-eng \
+            || lunch fox_cuscoi-ap2a-eng \
+            || lunch fox_cuscoi-ap1a-eng \
+            || lunch twrp_cuscoi-eng
+
+          mkdir -p device/motorola/cuscoi/prebuilt
+          cp -f device/motorola/cuscoi/Image device/motorola/cuscoi/prebuilt/kernel 2>/dev/null || cp -f device/motorola/cuscoi/Image.gz device/motorola/cuscoi/prebuilt/kernel 2>/dev/null || true
+          test -s device/motorola/cuscoi/prebuilt/kernel
+
+          mka -j2 recoveryimage
+
+          PROD_OUT="$OUT_DIR/target/product/cuscoi"
+          OUT_IMG="$HOME/work/out_img_14"
+          rm -rf "$OUT_IMG"
+          mkdir -p "$OUT_IMG"
+          cp -fv "$PROD_OUT"/*.img "$PROD_OUT"/*.zip "$OUT_IMG/" 2>/dev/null || true
+          rm -f "$OUT_IMG"/system*.img "$OUT_IMG"/vendor.img "$OUT_IMG"/userdata*.img
+          ls -lh "$PROD_OUT/" "$OUT_IMG/"
+
+      - name: Dump Soong/Build Error Log (on failure/cancel)
+        if: failure() || cancelled()
+        shell: bash
+        run: |
+          OUT_DIR="$HOME/work/OrangeFox14/out"
+          echo "=== free -h ==="
+          free -h || true
+          echo "=== error.log tail ==="
+          tail -n 120 "$OUT_DIR/error.log" 2>/dev/null || echo "(no error.log)"
+          echo "=== soong.log tail ==="
+          tail -n 80 "$OUT_DIR/soong.log" 2>/dev/null || echo "(no soong.log)"
+
+      - name: Verify Built fox_14.1 Image, Ramdisk & Crypto ELF Closure
+        shell: bash
+        run: |
+          python3 - <<'EOF'
+          import os, struct, subprocess
+          home = os.environ["HOME"]
+          vdir = os.path.join(home, "work", "verify_tmp_14")
+          os.makedirs(vdir, exist_ok=True)
+          img = os.path.join(home, "work", "out_img_14", "recovery.img")
+          with open(img, "rb") as f:
+              magic = f.read(8)
+              k_sz, r_sz, os_ver, h_sz = struct.unpack("<4I", f.read(16))
+              f.seek(40)
+              h_ver, = struct.unpack("<I", f.read(4))
+              f.seek(4096)
+              rmagic = f.read(4)
+              f.seek(4096)
+              rdata = f.read(r_sz)
+          print(f"magic={magic} hdr_ver={h_ver} h_sz={h_sz} k_sz={k_sz} r_sz={r_sz} os_ver=0x{os_ver:08x} rmagic={rmagic}")
+          assert magic == b"ANDROID!", "Invalid boot magic"
+          assert h_ver == 4, f"Expected header v4, got {h_ver}"
+          assert k_sz == 0, f"Expected kernel_size=0, got {k_sz}"
+          assert rmagic == b"\x02!L\x18", f"Expected LZ4 legacy ramdisk, got {rmagic}"
+          r_lz4 = os.path.join(vdir, "r.lz4")
+          r_cpio = os.path.join(vdir, "r.cpio")
+          with open(r_lz4, "wb") as o:
+              o.write(rdata)
+          subprocess.check_call(["lz4", "-d", "-f", r_lz4, r_cpio])
+          listing = subprocess.check_output(f"cpio -itv < '{r_cpio}' 2>/dev/null", shell=True, text=True)
+          etc_lines = [l for l in listing.splitlines() if l.split()[-1] == "etc" or " etc ->" in l]
+          print("etc entry:", etc_lines)
+          assert any(l.startswith("l") and "/system/etc" in l for l in etc_lines), f"/etc is NOT a symlink to /system/etc: {etc_lines}"
+
+          required = [
+              "system/etc/recovery.fstab",
+              "system/etc/twrp.flags",
+              "init.recovery.qcom.rc",
+              "init.recovery.qcom_decrypt.rc",
+              "init.recovery.usb.rc",
+              "system/bin/set_permissive.sh",
+              "system/bin/prepdecrypt.sh",
+              "system/bin/init_adsp.sh",
+              "twres/themes/style.xml",
+              "vendor/bin/qseecomd",
+              "vendor/bin/hw/android.hardware.security.keymint-service-qti",
+              "vendor/bin/hw/android.hardware.gatekeeper-service-qti",
+              "vendor/bin/hw/vendor.qti.hardware.qseecom@1.0-service",
+              "vendor/etc/vintf/manifest.xml",
+              "vendor/etc/vintf/manifest/android.hardware.security.keymint-service-qti.xml",
+              "vendor/etc/vintf/manifest/vendor.qti.hardware.qseecom@1.0-service.xml",
+              "vendor/etc/gpfspath_oem_config.xml",
+          ]
+          for req in required:
+              assert req in listing, f"Missing {req}"
+
+          root = os.path.join(vdir, "rchk")
+          subprocess.check_call(f"rm -rf '{root}' && mkdir -p '{root}' && (cd '{root}' && cpio -idmu < '{r_cpio}' 2>/dev/null || true)", shell=True)
+
+          usb_rc = open(f"{root}/init.recovery.usb.rc").read()
+          assert "android_usb" not in usb_rc, "Legacy android_usb found in init.recovery.usb.rc!"
+          dec_rc = open(f"{root}/init.recovery.qcom_decrypt.rc").read()
+          assert "start qteeconnector" not in dec_rc, "qteeconnector must NOT be started on non-ese_nq SKU!"
+          style_xml = open(f"{root}/twres/themes/style.xml").read()
+          assert 'name="theme_style" value="Black"' in style_xml, "Default theme is NOT Black!"
+          ui_xml = open(f"{root}/twres/ui.xml").read()
+          assert 'height="2400"' in ui_xml, "ui.xml does not declare height=2400!"
+          fstab = open(f"{root}/system/etc/recovery.fstab").read()
+          assert "wrappedkey_v0" in fstab and "metadata_encryption=" in fstab, "Missing FBE v2 wrappedkey_v0 in recovery.fstab!"
+          flags = open(f"{root}/system/etc/twrp.flags").read()
+          assert "/system_dlkm_image" in flags and "/super" in flags, "Missing full partitions in twrp.flags!"
+          for bad in ["/bootloader", "/ddr", "/apdp", "/dev/block/sda"]:
+              assert bad not in flags, f"Unsafe partition entry found in twrp.flags: {bad}"
+
+          rkp_path = os.path.join(root, "system/lib64/android.hardware.security.rkp-V3-ndk.so")
+          print("rkp-V3-ndk.so in /system/lib64:", os.path.exists(rkp_path))
+          if not os.path.exists(rkp_path):
+              print("::warning::android.hardware.security.rkp-V3-ndk.so missing from /system/lib64 (needed for LD_PRELOAD on keymint)!")
+
+          lib_dirs = [
+              "vendor/lib64", "vendor/lib64/hw",
+              "system/lib64", "system/lib64/hw",
+              "system_ext/lib64", "lib64",
+          ]
+          avail_libs = {}
+          for ld in lib_dirs:
+              full = os.path.join(root, ld)
+              if os.path.isdir(full):
+                  for fn in os.listdir(full):
+                      if fn.endswith(".so") and fn not in avail_libs:
+                          avail_libs[fn] = os.path.join(full, fn)
+
+          bins = [
+              os.path.join(root, "vendor/bin/qseecomd"),
+              os.path.join(root, "vendor/bin/hw/android.hardware.security.keymint-service-qti"),
+              os.path.join(root, "vendor/bin/hw/android.hardware.gatekeeper-service-qti"),
+              os.path.join(root, "vendor/bin/hw/vendor.qti.hardware.qseecom@1.0-service"),
+          ]
+          seen = set()
+          queue = list(bins)
+          unresolved = {}
+          while queue:
+              p = queue.pop(0)
+              if p in seen or not os.path.isfile(p):
+                  continue
+              seen.add(p)
+              out = subprocess.check_output(["readelf", "-d", p], text=True, stderr=subprocess.DEVNULL)
+              for line in out.splitlines():
+                  if "(NEEDED)" in line:
+                      dep = line.split("[")[1].split("]")[0]
+                      if dep in avail_libs:
+                          queue.append(avail_libs[dep])
+                      else:
+                          unresolved.setdefault(dep, []).append(os.path.basename(p))
+
+          if unresolved:
+              print("UNRESOLVED SHARED LIBRARIES FOR VENDOR CRYPTO BINARIES:")
+              for dep, callers in sorted(unresolved.items()):
+                  print(f"::warning::Missing {dep} (needed by {sorted(set(callers))})")
+          else:
+              print("ALL VENDOR CRYPTO ELF DEPENDENCIES RESOLVED!")
+
+          print("FOX_14.1 VERIFICATION COMPLETE.")
+          EOF
+
+      - name: Upload RedFox Recovery fox_14.1 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RedFox-Recovery-14.1-cuscoi-SelfHosted
+          path: ~/work/out_img_14/
+          if-no-files-found: error
