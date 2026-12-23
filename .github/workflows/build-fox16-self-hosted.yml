@@ -221,6 +221,7 @@ jobs:
             "$TREE_ROOT/system/bin/curl" \
             "$TREE_ROOT/system/bin/set_permissive.sh" \
             "$TREE_ROOT/system/bin/prepdecrypt.sh" \
+            "$TREE_ROOT/system/bin/init_adsp.sh" \
             "$TREE_ROOT/vendor/bin/qseecomd" \
             "$TREE_ROOT/vendor/bin/hw/android.hardware.gatekeeper-service-qti" \
             "$TREE_ROOT/vendor/bin/hw/android.hardware.security.keymint-service-qti" \
@@ -385,6 +386,7 @@ jobs:
               "init.recovery.usb.rc",
               "system/bin/set_permissive.sh",
               "system/bin/prepdecrypt.sh",
+              "system/bin/init_adsp.sh",
               "twres/themes/style.xml",
               "vendor/bin/qseecomd",
               "vendor/bin/hw/android.hardware.security.keymint-service-qti",
