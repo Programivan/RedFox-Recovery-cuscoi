@@ -297,10 +297,54 @@ jobs:
           export OF_CLOCK_POS=0
           export TW_MAX_BRIGHTNESS=4095
           export TW_DEFAULT_BRIGHTNESS=1780
-          export GOGC=40
-          export GOMEMLIMIT=12GiB
+          export GOGC=25
+          export GOMEMLIMIT=15GiB
+          export GOMAXPROCS=2
           export _JAVA_OPTIONS="-Xmx4g"
+          export WITH_DEXPREOPT=false
           export LC_ALL="C"
+
+          # soong_ui runs soong_build with `env -i`, stripping GOGC/GOMEMLIMIT.
+          # 1) Compile SetGCPercent(25) + SetMemoryLimit(15GiB) directly into soong_build/main.go (immune to env -i).
+          python3 - <<'PYEOF'
+          import os, re
+          p = "build/soong/cmd/soong_build/main.go"
+          if os.path.isfile(p):
+              s = open(p, "r").read()
+              if "REDFOX_GOMEMLIMIT_PATCH" not in s:
+                  if '"runtime/debug"' not in s:
+                      m = re.search(r'import\s*\(\n', s)
+                      assert m, f"import block not found in {p}"
+                      s = s[:m.end()] + '\t"runtime/debug"\n' + s[m.end():]
+                  m = re.search(r'func main\(\)\s*\{\n', s)
+                  assert m, f"func main() not found in {p}"
+                  inject = (
+                      "\t// REDFOX_GOMEMLIMIT_PATCH: keep Android 16 soong_build inside RAM+zram\n"
+                      "\tdebug.SetGCPercent(25)\n"
+                      "\tdebug.SetMemoryLimit(15 << 30)\n"
+                  )
+                  s = s[:m.end()] + inject + s[m.end():]
+                  open(p, "w").write(s)
+                  print(f"Patched {p} with SetGCPercent(25) + SetMemoryLimit(15GiB)")
+              else:
+                  print(f"{p} already patched with REDFOX_GOMEMLIMIT_PATCH")
+          else:
+              print(f"::warning::{p} not found")
+          PYEOF
+
+          # 2) Also patch env -i invocation in build/blueprint & build/soong (and cached bootstrap.ninja)
+          PATCH_TARGETS=$(grep -rlE 'env -i[[:space:]]+\\?"\$BUILDER' build/blueprint build/soong 2>/dev/null || true)
+          if [ -n "$PATCH_TARGETS" ]; then
+            for f in $PATCH_TARGETS; do
+              sed -i -E 's|env -i([[:space:]]+)([\\]?"\$BUILDER)|env -i GOGC=25 GOMEMLIMIT=15GiB GOMAXPROCS=2\1\2|g' "$f"
+              echo "Patched Soong env -i in: $f"
+              grep -n 'GOGC=25' "$f" || true
+            done
+          fi
+          if [ -f "$OUT_DIR/soong/bootstrap.ninja" ]; then
+            sed -i -E 's|env -i([[:space:]]+)"\$BUILDER"|env -i GOGC=25 GOMEMLIMIT=15GiB GOMAXPROCS=2\1"$BUILDER"|g' "$OUT_DIR/soong/bootstrap.ninja" || true
+            sed -i -E 's|env -i([[:space:]]+)\\"\$BUILDER\\"|env -i GOGC=25 GOMEMLIMIT=15GiB GOMAXPROCS=2\1\\"$BUILDER\\"|g' "$OUT_DIR/soong/bootstrap.ninja" || true
+          fi
 
           if [ -f build/make/core/artifact_path_requirements.mk ]; then
             : > build/make/core/artifact_path_requirements.mk
@@ -323,7 +367,7 @@ jobs:
           cp -f device/motorola/cuscoi/Image device/motorola/cuscoi/prebuilt/kernel 2>/dev/null || cp -f device/motorola/cuscoi/Image.gz device/motorola/cuscoi/prebuilt/kernel 2>/dev/null || true
           test -s device/motorola/cuscoi/prebuilt/kernel
 
-          mka recoveryimage
+          mka -j2 recoveryimage
 
           PROD_OUT="$OUT_DIR/target/product/cuscoi"
           OUT_IMG="$HOME/work/out_img_16"
