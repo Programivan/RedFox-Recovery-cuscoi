@@ -33,7 +33,7 @@ jobs:
       - name: Check Host Resources & Disk Space
         shell: bash
         run: |
-          echo "Host: $(hostname) | User: $(id -un)"
+          echo "Host: $(uname -n) | User: $(id -un)"
           uname -a
           echo "CPU cores: $(nproc)"
           free -h
@@ -41,7 +41,11 @@ jobs:
           df -h "$HOME" /tmp
           AVAIL_KB=$(df -Pk "$HOME" | awk 'NR==2 {print $4}')
           AVAIL_GB=$((AVAIL_KB / 1024 / 1024))
-          echo "Available space on $HOME: ${AVAIL_GB} GiB"
+          MEM_SWAP_GB=$(free -g | awk '/^Mem:/{m=$2} /^Swap:/{s=$2} END{print m+s}')
+          echo "Available space on $HOME: ${AVAIL_GB} GiB | Total RAM+Swap: ${MEM_SWAP_GB} GiB"
+          if [ "$MEM_SWAP_GB" -lt 28 ]; then
+            echo "::warning::Total RAM+Swap is ${MEM_SWAP_GB} GiB (< 28 GiB). Full fox_16.0 Soong analysis may OOM without a 32G swapfile."
+          fi
           if [ ! -f "$HOME/work/OrangeFox16/.redfox_sync_done" ] && [ "$AVAIL_GB" -lt 90 ]; then
             echo "::error::Insufficient free space on $HOME for first-time fox_16.0 sync (${AVAIL_GB} GiB available, recommend >= 90 GiB)."
             exit 1
@@ -292,6 +296,9 @@ jobs:
           export OF_CLOCK_POS=0
           export TW_MAX_BRIGHTNESS=4095
           export TW_DEFAULT_BRIGHTNESS=1780
+          export GOGC=40
+          export GOMEMLIMIT=12GiB
+          export _JAVA_OPTIONS="-Xmx4g"
           export LC_ALL="C"
 
           if [ -f build/make/core/artifact_path_requirements.mk ]; then
@@ -324,6 +331,18 @@ jobs:
           cp -fv "$PROD_OUT"/*.img "$PROD_OUT"/*.zip "$OUT_IMG/" 2>/dev/null || true
           rm -f "$OUT_IMG"/system*.img "$OUT_IMG"/vendor.img "$OUT_IMG"/userdata*.img
           ls -lh "$PROD_OUT/" "$OUT_IMG/"
+
+      - name: Dump Soong/Build Error Log (on failure/cancel)
+        if: failure() || cancelled()
+        shell: bash
+        run: |
+          OUT_DIR="$HOME/work/OrangeFox16/out"
+          echo "=== free -h ==="
+          free -h || true
+          echo "=== error.log tail ==="
+          tail -n 120 "$OUT_DIR/error.log" 2>/dev/null || echo "(no error.log)"
+          echo "=== soong.log tail ==="
+          tail -n 80 "$OUT_DIR/soong.log" 2>/dev/null || echo "(no soong.log)"
 
       - name: Verify Built fox_16.0 Image, Ramdisk & Crypto ELF Closure
         shell: bash
