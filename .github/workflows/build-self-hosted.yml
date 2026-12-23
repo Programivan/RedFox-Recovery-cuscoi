@@ -51,7 +51,7 @@ jobs:
 
           if command -v pacman >/dev/null 2>&1; then
             echo "Detected Arch Linux (pacman)."
-            ARCH_PKGS=(base-devel bc bison flex gperf ccache curl git gnupg imagemagick libxml2 libxslt lz4 lzop rsync schedtool squashfs-tools zip unzip zlib python cpio binutils openssl ncurses sdl12-compat qemu-user-static)
+            ARCH_PKGS=(base-devel bc bison flex gperf ccache curl git gnupg imagemagick libxml2 libxslt lz4 lzop rsync schedtool squashfs-tools zip unzip zlib python cpio binutils openssl ncurses sdl12-compat qemu-user-static fontconfig ttf-dejavu)
             MISSING_PKGS=()
             for p in "${ARCH_PKGS[@]}"; do
               pacman -Qi "$p" >/dev/null 2>&1 || MISSING_PKGS+=("$p")
@@ -76,7 +76,7 @@ jobs:
             fi
           elif command -v dpkg >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
             echo "Detected Debian/Ubuntu (apt-get)."
-            PKGS=(bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python-is-python3 qemu-user-static cpio lz4 binutils)
+            PKGS=(bc bison build-essential ccache curl flex g++-multilib gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python-is-python3 qemu-user-static cpio lz4 binutils fontconfig fonts-dejavu-core)
             MISSING=()
             for pkg in "${PKGS[@]}"; do
               dpkg -s "$pkg" >/dev/null 2>&1 || MISSING+=("$pkg")
@@ -95,6 +95,12 @@ jobs:
               echo "::error::Unsupported distro and missing required commands: ${MISSING_CMDS[*]}"
               exit 1
             fi
+          fi
+
+          # Verify fontconfig + fonts for Android's Java ImageGenerator (recovery_text_res)
+          if ! command -v fc-list >/dev/null 2>&1 || [ -z "$(fc-list 2>/dev/null | head -n 1)" ]; then
+            echo "::error::No system fonts found via fc-list (Java ImageGenerator will fail). On Arch Linux run: sudo pacman -S --needed fontconfig ttf-dejavu && fc-cache -fv"
+            exit 1
           fi
 
           # Check multilib/32-bit compatibility hint on Arch
@@ -290,7 +296,7 @@ jobs:
           cp -f device/motorola/cuscoi/Image device/motorola/cuscoi/prebuilt/kernel 2>/dev/null || cp -f device/motorola/cuscoi/Image.gz device/motorola/cuscoi/prebuilt/kernel 2>/dev/null || true
           test -s device/motorola/cuscoi/prebuilt/kernel
 
-          mka recoveryimage || mka vendorbootimage || mka bootimage
+          mka recoveryimage
 
           PROD_OUT="$OUT_DIR/target/product/cuscoi"
           OUT_IMG="$HOME/work/out_img"
