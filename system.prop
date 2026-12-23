@@ -4,18 +4,18 @@ ro.adb.secure=0
 # Battery Property
 ro.charger.enable_suspend=1
 
-# Crypto / KeyMint / Gatekeeper (from stock cuscoi prop.default)
-ro.crypto.allow_encrypt_override=true
-ro.crypto.dm_default_key.options_format.version=2
-ro.crypto.volume.filenames_mode=aes-256-cts
-ro.crypto.volume.metadata.method=dm-default-key
-ro.crypto.metadata_init_delete_all_keys.enabled=false
-ro.hardware.keystore_desede=true
-ro.board.api_level=31
-ro.board.first_api_level=31
-ro.product.first_api_level=34
-vendor.gatekeeper.disable_spu=true
-vendor.gatekeeper.is_security_level_spu=0
+# Crypto / KeyMint / Gatekeeper props temporarily disabled for splash-hang bisect
+# ro.crypto.allow_encrypt_override=true
+# ro.crypto.dm_default_key.options_format.version=2
+# ro.crypto.volume.filenames_mode=aes-256-cts
+# ro.crypto.volume.metadata.method=dm-default-key
+# ro.crypto.metadata_init_delete_all_keys.enabled=false
+# ro.hardware.keystore_desede=true
+# ro.board.api_level=31
+# ro.board.first_api_level=31
+# ro.product.first_api_level=34
+# vendor.gatekeeper.disable_spu=true
+# vendor.gatekeeper.is_security_level_spu=0
 
 # USB / MTP
 vendor.usb.use_ffs_mtp=1

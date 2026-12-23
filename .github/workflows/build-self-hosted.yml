@@ -206,12 +206,7 @@ jobs:
           chmod 755 \
             "$TREE_ROOT/system/bin/links" \
             "$TREE_ROOT/system/bin/curl" \
-            "$TREE_ROOT/system/bin/set_permissive.sh" \
-            "$TREE_ROOT/system/bin/prepdecrypt.sh" \
-            "$TREE_ROOT/system/bin/qseecomd" \
-            "$TREE_ROOT/system/bin/android.hardware.security.keymint-service-qti" \
-            "$TREE_ROOT/system/bin/android.hardware.gatekeeper@1.0-service-qti" \
-            "$TREE_ROOT/system/bin/vendor.qti.hardware.qteeconnector@1.0-service"
+            "$TREE_ROOT/system/bin/set_permissive.sh"
 
       - name: Build RedFox Recovery (cuscoi)
         shell: bash
@@ -228,6 +223,26 @@ jobs:
           if [ "$CLEAN_OUT" = "true" ]; then
             echo "Cleaning $OUT_DIR/target/product/cuscoi..."
             rm -rf "$OUT_DIR/target/product/cuscoi"
+          else
+            # Remove stale files left over from previous crypto/dynamic-partition builds
+            PROD_ROOT="$OUT_DIR/target/product/cuscoi/recovery/root"
+            rm -rf \
+              "$PROD_ROOT/init.recovery.qcom_decrypt.rc" \
+              "$PROD_ROOT/system/etc/init/keystore2.rc" \
+              "$PROD_ROOT/system/etc/init/servicemanager.rc" \
+              "$PROD_ROOT/system/etc/init/lpdumpd.rc" \
+              "$PROD_ROOT/system/bin/keystore2" \
+              "$PROD_ROOT/system/bin/prepdecrypt.sh" \
+              "$PROD_ROOT/system/bin/qseecomd" \
+              "$PROD_ROOT/system/bin/android.hardware.security.keymint-service-qti" \
+              "$PROD_ROOT/system/bin/android.hardware.gatekeeper@1.0-service-qti" \
+              "$PROD_ROOT/system/bin/vendor.qti.hardware.qteeconnector@1.0-service" \
+              "$PROD_ROOT/system/etc/vintf" \
+              "$PROD_ROOT/vendor/etc/vintf" \
+              "$PROD_ROOT/vendor/etc/gpfspath_oem_config.xml" \
+              "$PROD_ROOT/vendor/lib64" \
+              "$OUT_DIR/target/product/cuscoi/ramdisk-recovery.img" \
+              "$OUT_DIR/target/product/cuscoi/recovery.img" || true
           fi
 
           # Apply OrangeFox built-in pure Black theme as default and set native 1080x2400 declared resolution
@@ -342,67 +357,29 @@ jobs:
               "system/etc/recovery.fstab",
               "init.recovery.qcom.rc",
               "init.recovery.usb.rc",
-              "init.recovery.qcom_decrypt.rc",
               "system/bin/set_permissive.sh",
-              "system/bin/prepdecrypt.sh",
-              "system/bin/qseecomd",
-              "system/bin/android.hardware.security.keymint-service-qti",
-              "system/bin/android.hardware.gatekeeper@1.0-service-qti",
-              "system/bin/vendor.qti.hardware.qteeconnector@1.0-service",
-              "vendor/etc/vintf/manifest/android.hardware.security.keymint-service-qti.xml",
-              "vendor/etc/gpfspath_oem_config.xml",
               "twres/themes/style.xml",
           ]:
               assert req in listing, f"Missing {req}"
+
+          for forbidden in [
+              "init.recovery.qcom_decrypt.rc",
+              "system/etc/init/keystore2.rc",
+              "system/etc/init/servicemanager.rc",
+              "system/etc/init/lpdumpd.rc",
+              "vendor/etc/vintf/manifest.xml",
+          ]:
+              assert forbidden not in listing, f"Stale file still present in bisect ramdisk: {forbidden}"
 
           root = os.path.join(vdir, "rchk")
           subprocess.check_call(f"rm -rf '{root}' && mkdir -p '{root}' && (cd '{root}' && cpio -idmu < '{r_cpio}' 2>/dev/null || true)", shell=True)
           usb_rc = open(f"{root}/init.recovery.usb.rc").read()
           assert "android_usb" not in usb_rc, "Legacy android_usb found in init.recovery.usb.rc!"
-          fstab = open(f"{root}/system/etc/recovery.fstab.crypto").read()
-          assert "fileencryption=" in fstab and "wrappedkey_v0" in fstab, "Missing FBE v2 wrappedkey_v0 in recovery.fstab.crypto!"
           style_xml = open(f"{root}/twres/themes/style.xml").read()
           assert 'name="theme_style" value="Black"' in style_xml, "Default theme is NOT Black!"
           ui_xml = open(f"{root}/twres/ui.xml").read()
           assert 'height="2400"' in ui_xml, "ui.xml does not declare height=2400!"
-
-          # Check shared library closure for crypto services inside built ramdisk
-          lib_dirs = [f"{root}/system/lib64", f"{root}/vendor/lib64", f"{root}/vendor/lib64/hw"]
-          def find_lib(name):
-              for d in lib_dirs:
-                  p = os.path.join(d, name)
-                  if os.path.exists(p):
-                      return p
-              return None
-          bins = [
-              f"{root}/system/bin/qseecomd",
-              f"{root}/system/bin/android.hardware.security.keymint-service-qti",
-              f"{root}/system/bin/android.hardware.gatekeeper@1.0-service-qti",
-              f"{root}/system/bin/vendor.qti.hardware.qteeconnector@1.0-service",
-          ]
-          seen, q = set(), list(bins)
-          missing = {}
-          while q:
-              p = q.pop(0)
-              if p in seen or not os.path.exists(p):
-                  continue
-              seen.add(p)
-              out = subprocess.check_output(["readelf", "-d", p], text=True, stderr=subprocess.DEVNULL)
-              for line in out.splitlines():
-                  if "(NEEDED)" in line:
-                      lib = line.split("[")[1].split("]")[0]
-                      lp = find_lib(lib)
-                      if lp:
-                          q.append(lp)
-                      else:
-                          missing.setdefault(os.path.relpath(p, root), []).append(lib)
-          if missing:
-              print("WARNING: Unresolved NEEDED libs in crypto closure:")
-              for k, v in sorted(missing.items()):
-                  print(f"  {k}: {sorted(set(v))}")
-          else:
-              print("Crypto ELF closure: 0 missing shared libraries!")
-          print("ALL RECOVERY SANITY CHECKS PASSED")
+          print("BISECT SANITY CHECKS PASSED (1080x2400 + Black, zero crypto/keystore2/APEX/dynamic-part hooks)")
           EOF
 
       - name: Upload RedFox Recovery Artifact

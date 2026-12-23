@@ -55,12 +55,7 @@ jobs:
           chmod 755 \
             $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/links \
             $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/curl \
-            $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/set_permissive.sh \
-            $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/prepdecrypt.sh \
-            $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/qseecomd \
-            $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/android.hardware.security.keymint-service-qti \
-            $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/android.hardware.gatekeeper@1.0-service-qti \
-            $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/vendor.qti.hardware.qteeconnector@1.0-service
+            $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/set_permissive.sh
 
       - name: Build RedFox Recovery (cuscoi)
         shell: bash

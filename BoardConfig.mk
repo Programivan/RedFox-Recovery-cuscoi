@@ -142,13 +142,14 @@ BOOT_SECURITY_PATCH := $(PLATFORM_SECURITY_PATCH)
 PLATFORM_VERSION := 99.87.36
 PLATFORM_VERSION_LAST_STABLE := $(PLATFORM_VERSION)
 
-# Crypto (FBE v2 + inlinecrypt + wrappedkey_v0, vendor board API 31 / KeyMint)
-TW_INCLUDE_CRYPTO := true
-TW_INCLUDE_CRYPTO_FBE := true
-TW_INCLUDE_FBE_METADATA_DECRYPT := true
-BOARD_USES_QCOM_FBE_DECRYPTION := true
-TW_USE_FSCRYPT_POLICY := 2
-OF_FIX_DECRYPTION_ON_DATA_MEDIA := 1
+# Crypto temporarily disabled for splash-hang bisect (re-enable once 1080x2400 + Black + ADB boot is verified)
+# TW_INCLUDE_CRYPTO := true
+# TW_INCLUDE_CRYPTO_FBE := true
+# TW_INCLUDE_FBE_METADATA_DECRYPT := true
+# BOARD_USES_QCOM_FBE_DECRYPTION := true
+# TW_USE_FSCRYPT_POLICY := 2
+# OF_FIX_DECRYPTION_ON_DATA_MEDIA := 1
+TW_EXCLUDE_APEX := true
 
 # TWRP / OrangeFox Configuration
 TW_THEME := portrait_hdpi

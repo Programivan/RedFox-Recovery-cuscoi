@@ -1,8 +1,7 @@
 #
 # Init script for Motorola Edge 50 Fusion (cuscoi) - GKI 6.6
+# Bisect build: no qcom_decrypt import, explicit early ADB startup.
 #
-
-import /init.recovery.qcom_decrypt.rc
 
 on early-init
     start set_permissive
