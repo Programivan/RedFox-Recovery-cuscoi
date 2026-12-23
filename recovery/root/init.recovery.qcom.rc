@@ -1,5 +1,5 @@
 #
-# Init script for Motorola Edge 50 Fusion (cuscoi, Snapdragon 7s Gen 2 / parrot) - fox_16.0
+# Init script for Motorola Edge 50 Fusion (cuscoi, Snapdragon 7s Gen 2 / parrot) - fox_14.1
 #
 
 import /init.recovery.qcom_decrypt.rc
