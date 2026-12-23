@@ -6,12 +6,18 @@
 #
 
 LOCAL_PATH := device/motorola/cuscoi
+
 # A/B
 AB_OTA_POSTINSTALL_CONFIG += \
     RUN_POSTINSTALL_system=true \
     POSTINSTALL_PATH_system=system/bin/otapreopt_script \
     FILESYSTEM_TYPE_system=ext4 \
     POSTINSTALL_OPTIONAL_system=true
+
+# Dynamic partitions
+PRODUCT_USE_DYNAMIC_PARTITIONS := true
+PRODUCT_PROPERTY_OVERRIDES += \
+    ro.virtual_ab.enabled=true
 
 # Boot control HAL
 PRODUCT_PACKAGES += \
@@ -34,37 +40,27 @@ PRODUCT_PACKAGES += \
     update_verifier \
     update_engine_sideload
 
-# Temporarily disabled for splash-hang bisect (added after working 0925d70)
-# PRODUCT_USE_DYNAMIC_PARTITIONS := true
-# PRODUCT_PROPERTY_OVERRIDES += \
-#     ro.virtual_ab.enabled=true
-#
-# TARGET_RECOVERY_DEVICE_MODULES += \
-#     android.hardware.gatekeeper@1.0 \
-#     android.hardware.keymaster@4.0 \
-#     android.hardware.keymaster@4.1 \
-#     android.hardware.security.keymint-V1-ndk_platform \
-#     android.hardware.security.secureclock-V1-ndk_platform \
-#     android.hardware.security.sharedsecret-V1-ndk_platform \
-#     android.hidl.allocator@1.0 \
-#     android.hidl.memory@1.0 \
-#     libdmabufheap \
-#     libhidlmemory \
-#     libion \
-#     libkeymaster_messages \
-#     libxml2
-#
-# RECOVERY_LIBRARY_SOURCE_FILES += \
-#     $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.gatekeeper@1.0.so \
-#     $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.keymaster@4.0.so \
-#     $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.keymaster@4.1.so \
-#     $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.security.keymint-V1-ndk_platform.so \
-#     $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.security.secureclock-V1-ndk_platform.so \
-#     $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.security.sharedsecret-V1-ndk_platform.so \
-#     $(TARGET_OUT_SHARED_LIBRARIES)/android.hidl.allocator@1.0.so \
-#     $(TARGET_OUT_SHARED_LIBRARIES)/android.hidl.memory@1.0.so \
-#     $(TARGET_OUT_SHARED_LIBRARIES)/libdmabufheap.so \
-#     $(TARGET_OUT_SHARED_LIBRARIES)/libhidlmemory.so \
-#     $(TARGET_OUT_SHARED_LIBRARIES)/libion.so \
-#     $(TARGET_OUT_SHARED_LIBRARIES)/libkeymaster_messages.so \
-#     $(TARGET_OUT_SHARED_LIBRARIES)/libxml2.so
+# Libraries required by native cuscoi AIDL KeyMint V3 / Gatekeeper / QSEECom blobs on fox_16.0
+TARGET_RECOVERY_DEVICE_MODULES += \
+    android.hardware.common-V2-ndk \
+    android.hardware.keymaster@4.0 \
+    android.hardware.keymaster@4.1 \
+    android.hardware.security.rkp-V3-ndk \
+    android.hardware.security.sharedsecret-V1-ndk \
+    libdmabufheap \
+    libexpat \
+    libhardware \
+    libion \
+    libxml2
+
+RECOVERY_LIBRARY_SOURCE_FILES += \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.common-V2-ndk.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.keymaster@4.0.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.keymaster@4.1.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.security.rkp-V3-ndk.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/android.hardware.security.sharedsecret-V1-ndk.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/libdmabufheap.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/libexpat.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/libhardware.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/libion.so \
+    $(TARGET_OUT_SHARED_LIBRARIES)/libxml2.so

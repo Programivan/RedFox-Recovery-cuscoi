@@ -1,0 +1,91 @@
+#
+# QCOM AIDL KeyMint V3 / Gatekeeper / QSEECom decryption init for cuscoi (fox_16.0)
+# Note: qteeconnector-hal-1-0 is intentionally NOT started on non-ese_nq SKUs
+# per stock vendor.qti.hardware.qteeconnector@1.0-service_cuscoi.rc.
+#
+
+on fs
+    chmod 0660 /dev/qseecom
+    chown system drmrpc /dev/qseecom
+    chmod 0660 /dev/smcinvoke
+    chown system drmrpc /dev/smcinvoke
+    chmod 0660 /dev/dma_heap/qcom,qseecom
+    chown system drmrpc /dev/dma_heap/qcom,qseecom
+    chmod 0660 /dev/dma_heap/qcom,qseecom-ta
+    chown system drmrpc /dev/dma_heap/qcom,qseecom-ta
+    chmod 0664 /dev/dma_heap/qcom,system
+    chown system system /dev/dma_heap/qcom,system
+    chmod 0664 /dev/dma_heap/system
+    chown system system /dev/dma_heap/system
+    mkdir /mnt/vendor/persist 0771 system system
+    mkdir /mnt/product/persist 0771 system system
+    mkdir /vendor/firmware_mnt 0755 root root
+
+on property:ro.crypto.state=encrypted && property:ro.crypto.type=file
+    install_keyring
+
+on property:ro.crypto.state=encrypted
+    start prepdecrypt
+
+on property:crypto.ready=1
+    start servicemanager
+    start vendor.qseecomd
+
+on property:init.svc.vendor.qseecomd=running
+    start vendor.keymint-qti
+    start vendor.gatekeeper_default
+    start qseecom-service
+
+on property:sys.listeners.registered=true
+    start vendor.keymint-qti
+    start vendor.gatekeeper_default
+    start qseecom-service
+
+on property:vendor.sys.listeners.registered=true
+    start vendor.keymint-qti
+    start vendor.gatekeeper_default
+    start qseecom-service
+
+on property:twrp.all.users.decrypted=true
+    setprop crypto.ready 0
+    stop qseecom-service
+    stop vendor.gatekeeper_default
+    stop vendor.keymint-qti
+    stop vendor.qseecomd
+
+service prepdecrypt /system/bin/prepdecrypt.sh
+    user root
+    group root
+    disabled
+    oneshot
+    seclabel u:r:recovery:s0
+
+service vendor.qseecomd /vendor/bin/qseecomd
+    socket notify-topology stream 660 system drmrpc
+    user root
+    group root drmrpc
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64:/system_ext/lib64:/sbin
+    disabled
+    seclabel u:r:recovery:s0
+
+service vendor.keymint-qti /vendor/bin/hw/android.hardware.security.keymint-service-qti
+    user system
+    group system drmrpc
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64:/system_ext/lib64:/sbin
+    setenv LD_PRELOAD /system/lib64/android.hardware.security.rkp-V3-ndk.so
+    disabled
+    seclabel u:r:recovery:s0
+
+service vendor.gatekeeper_default /vendor/bin/hw/android.hardware.gatekeeper-service-qti
+    user system
+    group system
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64:/system_ext/lib64:/sbin
+    disabled
+    seclabel u:r:recovery:s0
+
+service qseecom-service /vendor/bin/hw/vendor.qti.hardware.qseecom@1.0-service
+    user system
+    group system drmrpc
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib64/hw:/system/lib64:/system_ext/lib64:/sbin
+    disabled
+    seclabel u:r:recovery:s0

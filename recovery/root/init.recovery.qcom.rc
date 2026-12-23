@@ -1,18 +1,23 @@
 #
-# Init script for Motorola Edge 50 Fusion (cuscoi) - GKI 6.6
-# Bisect build: no qcom_decrypt import, explicit early ADB startup.
+# Init script for Motorola Edge 50 Fusion (cuscoi) - fox_16.0 / GKI 6.6
 #
+
+import /init.recovery.qcom_decrypt.rc
 
 on early-init
     start set_permissive
     write /proc/sys/kernel/firmware_config/force_sysfs_fallback 1
+
+on init
+    setprop prepdecrypt.setpatch true
+    setprop vendor.gatekeeper.disable_spu true
+    setprop vendor.gatekeeper.is_security_level_spu 0
 
 on fs
     wait /dev/block/platform/soc/${ro.boot.bootdevice}
     symlink /dev/block/platform/soc/${ro.boot.bootdevice} /dev/block/bootdevice
 
 on boot
-    start health-hal-2-1
     setprop sys.usb.config adb
     start adbd
 
