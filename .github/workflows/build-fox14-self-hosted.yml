@@ -492,6 +492,46 @@ jobs:
           else:
               print("ALL VENDOR CRYPTO ELF DEPENDENCIES RESOLVED!")
 
+          # Strict transitive ELF closure check for core recovery binaries (fail fast if any .so missing!)
+          core_bins = [
+              "system/bin/init",
+              "system/bin/recovery",
+              "system/bin/adbd",
+              "system/bin/servicemanager",
+              "system/bin/hwservicemanager",
+              "system/bin/keystore2",
+              "system/bin/bootctl",
+              "system/bin/fastbootd",
+              "system/bin/sh",
+          ]
+          core_missing = {}
+          for rel in core_bins:
+              bp = os.path.join(root, rel)
+              if not os.path.isfile(bp):
+                  core_missing[rel] = {"<MISSING_BINARY>": [rel]}
+                  continue
+              s2, q2, m2 = set(), [bp], {}
+              while q2:
+                  cur = q2.pop(0)
+                  if cur in s2 or not os.path.isfile(cur):
+                      continue
+                  s2.add(cur)
+                  out = subprocess.check_output(["readelf", "-d", cur], text=True, stderr=subprocess.DEVNULL)
+                  for line in out.splitlines():
+                      if "(NEEDED)" in line:
+                          dep = line.split("[")[1].split("]")[0]
+                          if dep in avail_libs:
+                              q2.append(avail_libs[dep])
+                          else:
+                              m2.setdefault(dep, []).append(os.path.basename(cur))
+              if m2:
+                  core_missing[rel] = m2
+          if core_missing:
+              for rel, m2 in core_missing.items():
+                  print(f"::error::Core binary {rel} has unresolved deps: {m2}")
+              raise SystemExit(1)
+          print("ALL CORE RECOVERY BINARIES ELF DEPENDENCIES RESOLVED!")
+
           print("FOX_14.1 VERIFICATION COMPLETE.")
           EOF
 
