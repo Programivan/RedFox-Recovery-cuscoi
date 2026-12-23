@@ -306,12 +306,10 @@ jobs:
           [ -n "$COMMON_MK" ] && sed -i "s|vendor/twrp/config/common.mk|$COMMON_MK|g" device/motorola/cuscoi/fox_cuscoi.mk
           sed -i "/PRODUCT_STATIC_BOOT_CONTROL_HAL/,/[^\]$/d" device/motorola/cuscoi/device.mk
 
-          lunch fox_cuscoi-eng \
-            || lunch fox_cuscoi-bp2a-eng \
+          lunch fox_cuscoi-bp2a-eng \
             || lunch fox_cuscoi-bp1a-eng \
             || lunch fox_cuscoi-ap4a-eng \
-            || lunch fox_cuscoi-trunk_staging-eng \
-            || lunch twrp_cuscoi-eng
+            || lunch twrp_cuscoi-bp2a-eng
 
           mkdir -p device/motorola/cuscoi/prebuilt
           cp -f device/motorola/cuscoi/Image device/motorola/cuscoi/prebuilt/kernel 2>/dev/null || cp -f device/motorola/cuscoi/Image.gz device/motorola/cuscoi/prebuilt/kernel 2>/dev/null || true
