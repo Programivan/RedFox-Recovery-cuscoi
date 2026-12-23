@@ -1,5 +1,8 @@
 #
-# Qualcomm FBE v2 / KeyMint decryption init for Motorola Edge 50 Fusion (cuscoi)
+# Qualcomm FBE v2 / KeyMint decryption services for Motorola Edge 50 Fusion (cuscoi)
+# Auto-start is disabled in this diagnostic build to prevent hanging on the OrangeFox splash
+# while keeping all services ready to start manually over ADB (e.g. `start prepdecrypt`,
+# `start qseecomd`, `start keymint-qti`, `start gatekeeper-1-0-qti`).
 #
 
 on fs
@@ -15,25 +18,26 @@ on fs
     mkdir /mnt/vendor/persist 0755 root root
     mkdir /vendor/firmware_mnt 0755 root root
 
-on property:ro.crypto.state=encrypted && property:ro.boot.dynamic_partitions=true
-    install_keyring
-    start prepdecrypt
-
-on property:crypto.ready=1 && property:hwservicemanager.ready=true
-    start servicemanager
-    start qseecomd
-
-on property:sys.listeners.registered=true
-    start servicemanager
-    start keymint-qti
-    start gatekeeper-1-0-qti
-    start qteeconnector-hal-1-0
-
-on property:vendor.sys.listeners.registered=true
-    start servicemanager
-    start keymint-qti
-    start gatekeeper-1-0-qti
-    start qteeconnector-hal-1-0
+# Auto-start disabled while diagnosing Android 16 TEE/KeyMint hang:
+# on property:ro.crypto.state=encrypted && property:ro.boot.dynamic_partitions=true
+#     install_keyring
+#     start prepdecrypt
+#
+# on property:crypto.ready=1 && property:hwservicemanager.ready=true
+#     start servicemanager
+#     start qseecomd
+#
+# on property:sys.listeners.registered=true
+#     start servicemanager
+#     start keymint-qti
+#     start gatekeeper-1-0-qti
+#     start qteeconnector-hal-1-0
+#
+# on property:vendor.sys.listeners.registered=true
+#     start servicemanager
+#     start keymint-qti
+#     start gatekeeper-1-0-qti
+#     start qteeconnector-hal-1-0
 
 on property:twrp.all.users.decrypted=true
     setprop crypto.ready 0
