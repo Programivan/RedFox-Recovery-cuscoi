@@ -52,14 +52,37 @@ jobs:
           sudo cp -a /tmp/alpine_arm64/lib/ld-musl-aarch64.so.1 /tmp/alpine_arm64/lib/libz.so* /tmp/alpine_arm64/usr/lib/libcrypto.so* /tmp/alpine_arm64/usr/lib/libssl.so* $GITHUB_WORKSPACE/device_tree/recovery/root/lib/ || true
           sudo cp -f /tmp/alpine_arm64/etc/ssl/certs/ca-certificates.crt $GITHUB_WORKSPACE/device_tree/recovery/root/system/etc/ssl/certs/ || true
           sudo chown -R $USER:$USER $GITHUB_WORKSPACE/device_tree/recovery/root
-          chmod 755 $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/links $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/curl $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/set_permissive.sh
+          chmod 755 \
+            $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/links \
+            $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/curl \
+            $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/set_permissive.sh \
+            $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/prepdecrypt.sh \
+            $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/qseecomd \
+            $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/android.hardware.security.keymint-service-qti \
+            $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/android.hardware.gatekeeper@1.0-service-qti \
+            $GITHUB_WORKSPACE/device_tree/recovery/root/system/bin/vendor.qti.hardware.qteeconnector@1.0-service
 
       - name: Build RedFox Recovery (cuscoi)
         shell: bash
         run: |
           FOX_DIR=~/work/OrangeFox
           mkdir -p "$FOX_DIR/device/motorola"
+          rm -rf "$FOX_DIR/device/motorola/cuscoi"
           cp -r "$GITHUB_WORKSPACE/device_tree" "$FOX_DIR/device/motorola/cuscoi"
+
+          # Apply OrangeFox built-in pure Black theme as default and set native 1080x2400 declared resolution
+          THEME_ROOT="$FOX_DIR/bootable/recovery/gui/theme/portrait_hdpi"
+          if [ -f "$THEME_ROOT/themes/styles/Black.xml" ]; then
+            cp -f "$THEME_ROOT/themes/styles/Black.xml" "$THEME_ROOT/themes/style.xml"
+            echo "Applied Black.xml as default OrangeFox theme"
+          fi
+          if [ -f "$THEME_ROOT/ui.xml" ]; then
+            sed -i 's/height="1920"/height="2400"/g' "$THEME_ROOT/ui.xml"
+          fi
+          if [ -f "$THEME_ROOT/splash.xml" ]; then
+            sed -i 's/h="1920"/h="2400"/g; s/screen_height" value="1920"/screen_height" value="2400"/g' "$THEME_ROOT/splash.xml"
+          fi
+
           cd "$FOX_DIR"
 
           export ALLOW_MISSING_DEPENDENCIES=true
@@ -79,6 +102,12 @@ jobs:
           export TW_THEME=portrait_hdpi
           export TARGET_SCREEN_WIDTH=1080
           export TARGET_SCREEN_HEIGHT=2400
+          export OF_SCREEN_H=2400
+          export OF_STATUS_H=100
+          export OF_STATUS_INDENT_LEFT=48
+          export OF_STATUS_INDENT_RIGHT=48
+          export OF_HIDE_NOTCH=1
+          export OF_CLOCK_POS=0
           export TW_MAX_BRIGHTNESS=4095
           export TW_DEFAULT_BRIGHTNESS=1780
           export LC_ALL="C"
@@ -101,7 +130,7 @@ jobs:
         shell: bash
         run: |
           python3 - <<'EOF'
-          import struct, subprocess, sys
+          import os, struct, subprocess
           img = "/tmp/out_img/recovery.img"
           with open(img, "rb") as f:
               magic = f.read(8)
@@ -124,13 +153,70 @@ jobs:
           etc_lines = [l for l in listing.splitlines() if l.split()[-1] == "etc" or " etc ->" in l]
           print("etc entry:", etc_lines)
           assert any(l.startswith("l") and "/system/etc" in l for l in etc_lines), f"/etc is NOT a symlink to /system/etc: {etc_lines}"
-          assert "system/etc/recovery.fstab" in listing, "Missing system/etc/recovery.fstab"
-          assert "init.recovery.qcom.rc" in listing, "Missing init.recovery.qcom.rc"
-          assert "init.recovery.usb.rc" in listing, "Missing init.recovery.usb.rc"
-          assert "system/bin/set_permissive.sh" in listing, "Missing set_permissive.sh"
-          subprocess.check_call("mkdir -p /tmp/rchk && (cd /tmp/rchk && cpio -id < /tmp/r.cpio init.recovery.usb.rc 2>/dev/null)", shell=True)
-          usb_rc = open("/tmp/rchk/init.recovery.usb.rc").read()
+          for req in [
+              "system/etc/recovery.fstab",
+              "init.recovery.qcom.rc",
+              "init.recovery.usb.rc",
+              "init.recovery.qcom_decrypt.rc",
+              "system/bin/set_permissive.sh",
+              "system/bin/prepdecrypt.sh",
+              "system/bin/qseecomd",
+              "system/bin/android.hardware.security.keymint-service-qti",
+              "system/bin/android.hardware.gatekeeper@1.0-service-qti",
+              "system/bin/vendor.qti.hardware.qteeconnector@1.0-service",
+              "vendor/etc/vintf/manifest/android.hardware.security.keymint-service-qti.xml",
+              "vendor/etc/gpfspath_oem_config.xml",
+              "twres/themes/style.xml",
+          ]:
+              assert req in listing, f"Missing {req}"
+
+          root = "/tmp/rchk"
+          subprocess.check_call(f"rm -rf {root} && mkdir -p {root} && (cd {root} && cpio -idmu < /tmp/r.cpio 2>/dev/null || true)", shell=True)
+          usb_rc = open(f"{root}/init.recovery.usb.rc").read()
           assert "android_usb" not in usb_rc, "Legacy android_usb found in init.recovery.usb.rc!"
+          fstab = open(f"{root}/system/etc/recovery.fstab").read()
+          assert "fileencryption=" in fstab and "wrappedkey_v0" in fstab, "Missing FBE v2 wrappedkey_v0 in recovery.fstab!"
+          style_xml = open(f"{root}/twres/themes/style.xml").read()
+          assert 'name="theme_style" value="Black"' in style_xml, "Default theme is NOT Black!"
+          ui_xml = open(f"{root}/twres/ui.xml").read()
+          assert 'height="2400"' in ui_xml, "ui.xml does not declare height=2400!"
+
+          # Check shared library closure for crypto services inside built ramdisk
+          lib_dirs = [f"{root}/system/lib64", f"{root}/vendor/lib64", f"{root}/vendor/lib64/hw"]
+          def find_lib(name):
+              for d in lib_dirs:
+                  p = os.path.join(d, name)
+                  if os.path.exists(p):
+                      return p
+              return None
+          bins = [
+              f"{root}/system/bin/qseecomd",
+              f"{root}/system/bin/android.hardware.security.keymint-service-qti",
+              f"{root}/system/bin/android.hardware.gatekeeper@1.0-service-qti",
+              f"{root}/system/bin/vendor.qti.hardware.qteeconnector@1.0-service",
+          ]
+          seen, q = set(), list(bins)
+          missing = {}
+          while q:
+              p = q.pop(0)
+              if p in seen or not os.path.exists(p):
+                  continue
+              seen.add(p)
+              out = subprocess.check_output(["readelf", "-d", p], text=True, stderr=subprocess.DEVNULL)
+              for line in out.splitlines():
+                  if "(NEEDED)" in line:
+                      lib = line.split("[")[1].split("]")[0]
+                      lp = find_lib(lib)
+                      if lp:
+                          q.append(lp)
+                      else:
+                          missing.setdefault(os.path.relpath(p, root), []).append(lib)
+          if missing:
+              print("WARNING: Unresolved NEEDED libs in crypto closure:")
+              for k, v in sorted(missing.items()):
+                  print(f"  {k}: {sorted(set(v))}")
+          else:
+              print("Crypto ELF closure: 0 missing shared libraries!")
           print("ALL RECOVERY SANITY CHECKS PASSED")
           EOF
 

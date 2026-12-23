@@ -1,0 +1,92 @@
+#
+# Qualcomm FBE v2 / KeyMint decryption init for Motorola Edge 50 Fusion (cuscoi)
+#
+
+on fs
+    chmod 0660 /dev/qseecom
+    chown system drmrpc /dev/qseecom
+    chmod 0664 /dev/ion
+    chown system system /dev/ion
+    chmod 0660 /dev/smcinvoke
+    chown system drmrpc /dev/smcinvoke
+    chmod 0664 /dev/dma_heap/qcom,qseecom
+    chmod 0664 /dev/dma_heap/qcom,system
+    chmod 0664 /dev/dma_heap/system
+    mkdir /mnt/vendor/persist 0755 root root
+    mkdir /vendor/firmware_mnt 0755 root root
+
+on property:ro.crypto.state=encrypted && property:ro.boot.dynamic_partitions=true
+    install_keyring
+    start prepdecrypt
+
+on property:crypto.ready=1 && property:hwservicemanager.ready=true
+    start servicemanager
+    start qseecomd
+
+on property:sys.listeners.registered=true
+    start servicemanager
+    start keymint-qti
+    start gatekeeper-1-0-qti
+    start qteeconnector-hal-1-0
+
+on property:vendor.sys.listeners.registered=true
+    start servicemanager
+    start keymint-qti
+    start gatekeeper-1-0-qti
+    start qteeconnector-hal-1-0
+
+on property:twrp.all.users.decrypted=true
+    setprop crypto.ready 0
+    stop qseecomd
+    stop keymint-qti
+    stop gatekeeper-1-0-qti
+    stop qteeconnector-hal-1-0
+
+service prepdecrypt /system/bin/prepdecrypt.sh
+    user root
+    group root
+    disabled
+    oneshot
+    seclabel u:r:recovery:s0
+
+service qseecomd /system/bin/qseecomd
+    user root
+    group root
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
+    disabled
+    oneshot
+    seclabel u:r:recovery:s0
+
+service keymint-qti /system/bin/android.hardware.security.keymint-service-qti
+    user root
+    group root
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
+    disabled
+    seclabel u:r:recovery:s0
+
+service gatekeeper-1-0-qti /system/bin/android.hardware.gatekeeper@1.0-service-qti
+    user root
+    group root
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
+    disabled
+    seclabel u:r:recovery:s0
+
+service qteeconnector-hal-1-0 /system/bin/vendor.qti.hardware.qteeconnector@1.0-service
+    user root
+    group root
+    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
+    disabled
+    seclabel u:r:recovery:s0
+
+service keystore_auth /system/bin/keystore_auth
+    oneshot
+    user system
+    group root
+    disabled
+    seclabel u:r:recovery:s0
+
+service keystore /system/bin/keystore /tmp/misc/keystore
+    user root
+    group root drmrpc readproc log
+    disabled
+    seclabel u:r:recovery:s0

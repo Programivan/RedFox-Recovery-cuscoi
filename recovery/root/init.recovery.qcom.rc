@@ -2,9 +2,14 @@
 # Init script for Motorola Edge 50 Fusion (cuscoi) - GKI 6.6
 #
 
+import /init.recovery.qcom_decrypt.rc
+
 on early-init
     start set_permissive
     write /proc/sys/kernel/firmware_config/force_sysfs_fallback 1
+
+on init
+    setprop prepdecrypt.setpatch true
 
 on fs
     wait /dev/block/platform/soc/${ro.boot.bootdevice}
