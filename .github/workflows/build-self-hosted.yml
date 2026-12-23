@@ -126,8 +126,13 @@ jobs:
           fi
           git config --global color.ui false
 
-          if [ -d "$FOX_DIR/.repo" ] && [ "$FORCE_SYNC" != "true" ]; then
-            echo "Reusing existing OrangeFox 12.1 source tree at $FOX_DIR (set force_sync=true to re-sync)."
+          SYNC_MARKER="$FOX_DIR/.redfox_sync_done"
+          if [ ! -f "$SYNC_MARKER" ] && [ -f "$FOX_DIR/build/envsetup.sh" ] && [ -f "$FOX_DIR/bootable/recovery/Android.mk" ] && [ -d "$FOX_DIR/device/qcom" ]; then
+            touch "$SYNC_MARKER"
+          fi
+
+          if [ -f "$SYNC_MARKER" ] && [ "$FORCE_SYNC" != "true" ]; then
+            echo "Reusing complete OrangeFox 12.1/TWRP source tree at $FOX_DIR (never deleted; set force_sync=true to re-sync)."
           else
             if [ ! -d "$SYNC_DIR/.git" ]; then
               git clone https://gitlab.com/OrangeFox/sync.git "$SYNC_DIR"
@@ -136,12 +141,14 @@ jobs:
             fi
             cd "$SYNC_DIR"
             ./orangefox_sync.sh --branch 12.1 --path "$FOX_DIR"
+            touch "$SYNC_MARKER"
           fi
 
       - name: Checkout RedFox Device Tree (cuscoi)
         uses: actions/checkout@v4
         with:
           path: device_tree
+          clean: true
 
       - name: Build/Reuse ARM64 Browser (Links + HTTPS) & Curl into Ramdisk
         shell: bash
