@@ -156,6 +156,7 @@ done
 update_prop "ro.vendor.build.security_patch" "$VENPATCH"
 update_prop "ro.build.version.release" "$OSVER"
 update_prop "ro.build.version.security_patch" "$PATCHLEVEL"
+update_prop "ro.board.api_level" "202604"
 
 # Record quick diagnostics for KeyMint/QSEECom troubleshooting
 for node in /dev/qseecom /dev/smcinvoke /dev/dma_heap/qcom,qseecom /system/lib64/android.hardware.security.rkp-V3-ndk.so /vendor/lib64/libseclog.so; do
