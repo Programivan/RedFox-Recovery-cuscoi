@@ -19,13 +19,17 @@ PRODUCT_USE_DYNAMIC_PARTITIONS := true
 PRODUCT_PROPERTY_OVERRIDES += \
     ro.virtual_ab.enabled=true
 
-# Boot control HAL
+# Boot control HAL & slot switching (bootctl)
 PRODUCT_PACKAGES += \
-    android.hardware.boot@1.0-impl \
-    android.hardware.boot@1.0-service
+    android.hardware.boot@1.2-impl-qti \
+    android.hardware.boot@1.2-impl-qti.recovery \
+    android.hardware.boot@1.2-service \
+    bootctl
 
+# Fastbootd
 PRODUCT_PACKAGES += \
-    bootctrl.parrot
+    fastbootd \
+    android.hardware.fastboot@1.1-impl-mock
 
 PRODUCT_STATIC_BOOT_CONTROL_HAL := \
     bootctrl.parrot \

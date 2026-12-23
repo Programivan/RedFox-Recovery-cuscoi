@@ -1,5 +1,5 @@
 #
-# Init script for Motorola Edge 50 Fusion (cuscoi) - fox_16.0 / GKI 6.6
+# Init script for Motorola Edge 50 Fusion (cuscoi, Snapdragon 7s Gen 2 / parrot) - fox_16.0
 #
 
 import /init.recovery.qcom_decrypt.rc
@@ -16,6 +16,7 @@ on init
 on fs
     wait /dev/block/platform/soc/${ro.boot.bootdevice}
     symlink /dev/block/platform/soc/${ro.boot.bootdevice} /dev/block/bootdevice
+    start init_adsp
 
 on boot
     setprop sys.usb.config adb
@@ -24,5 +25,12 @@ on boot
 service set_permissive /system/bin/set_permissive.sh
     user root
     group root
+    oneshot
+    seclabel u:r:recovery:s0
+
+service init_adsp /system/bin/init_adsp.sh
+    user root
+    group root
+    disabled
     oneshot
     seclabel u:r:recovery:s0
