@@ -1,7 +1,10 @@
 #
-# QCOM AIDL KeyMint V3 / Gatekeeper / QSEECom decryption init for cuscoi (fox_16.0)
-# Note: qteeconnector-hal-1-0 is intentionally NOT started on non-ese_nq SKUs
-# per stock vendor.qti.hardware.qteeconnector@1.0-service_cuscoi.rc.
+# QCOM AIDL KeyMint V3 / Gatekeeper / QSEECom decryption init for cuscoi (fox_14.1)
+# Diagnostic mode: auto-start triggers are commented out so ADB comes up cleanly
+# and we can test each service live over ADB (start prepdecrypt, start servicemanager,
+# start keystore2, start vendor.qseecomd, start vendor.keymint-qti,
+# start vendor.gatekeeper_default, start qseecom-service).
+# Note: qteeconnector-hal-1-0 is intentionally NOT started on non-ese_nq SKUs.
 #
 
 on fs
@@ -21,30 +24,31 @@ on fs
     mkdir /mnt/product/persist 0771 system system
     mkdir /vendor/firmware_mnt 0755 root root
 
-on property:ro.crypto.state=encrypted && property:ro.crypto.type=file
-    install_keyring
-
-on property:ro.crypto.state=encrypted
-    start prepdecrypt
-
-on property:crypto.ready=1
-    start servicemanager
-    start vendor.qseecomd
-
-on property:init.svc.vendor.qseecomd=running
-    start vendor.keymint-qti
-    start vendor.gatekeeper_default
-    start qseecom-service
-
-on property:sys.listeners.registered=true
-    start vendor.keymint-qti
-    start vendor.gatekeeper_default
-    start qseecom-service
-
-on property:vendor.sys.listeners.registered=true
-    start vendor.keymint-qti
-    start vendor.gatekeeper_default
-    start qseecom-service
+# Auto-start disabled while diagnosing fox_14.1 splash hang:
+# on property:ro.crypto.state=encrypted && property:ro.crypto.type=file
+#     install_keyring
+#
+# on property:ro.crypto.state=encrypted
+#     start prepdecrypt
+#
+# on property:crypto.ready=1
+#     start servicemanager
+#     start vendor.qseecomd
+#
+# on property:init.svc.vendor.qseecomd=running
+#     start vendor.keymint-qti
+#     start vendor.gatekeeper_default
+#     start qseecom-service
+#
+# on property:sys.listeners.registered=true
+#     start vendor.keymint-qti
+#     start vendor.gatekeeper_default
+#     start qseecom-service
+#
+# on property:vendor.sys.listeners.registered=true
+#     start vendor.keymint-qti
+#     start vendor.gatekeeper_default
+#     start qseecom-service
 
 on property:twrp.all.users.decrypted=true
     setprop crypto.ready 0

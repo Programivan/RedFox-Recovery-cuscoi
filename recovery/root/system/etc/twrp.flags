@@ -26,7 +26,7 @@
 /odm_image            emmc        /dev/block/mapper/odm                                             flags=display="ODM Image";slotselect;logical;backup=1;flashimg=1
 
 # Firmware & radio (mountable + raw image backup/flash)
-/firmware             ext4        /dev/block/bootdevice/by-name/modem                               flags=display="Firmware (Modem)";slotselect;mounttodecrypt;fsflags="ro,context=u:object_r:firmware_file:s0"
+/firmware             ext4        /dev/block/bootdevice/by-name/modem                               flags=display="Firmware (Modem)";slotselect;fsflags="ro,context=u:object_r:firmware_file:s0"
 /bt_firmware          ext4        /dev/block/bootdevice/by-name/bluetooth                           flags=display="Bluetooth Firmware";slotselect;fsflags="ro,context=u:object_r:bt_firmware_file:s0"
 /dsp                  ext4        /dev/block/bootdevice/by-name/dsp                                 flags=display="DSP";slotselect;fsflags="ro"
 /fsg                  ext4        /dev/block/bootdevice/by-name/fsg                                 flags=display="FSG";slotselect;fsflags="ro,context=u:object_r:fsg_file:s0"
@@ -43,7 +43,7 @@
 
 # Persist, Carrier, Metadata & Misc (persist/prodpersist/carrier are backup-only)
 /metadata             f2fs        /dev/block/bootdevice/by-name/metadata                            flags=display="Metadata";backup=1;wrappedkey
-/persist              ext4        /dev/block/bootdevice/by-name/persist                             flags=display="Persist";mounttodecrypt
+/persist              ext4        /dev/block/bootdevice/by-name/persist                             flags=display="Persist"
 /persist_image        emmc        /dev/block/bootdevice/by-name/persist                             flags=display="Persist Image";backup=1
 /prodpersist          ext4        /dev/block/bootdevice/by-name/prodpersist                         flags=display="Product Persist"
 /prodpersist_image    emmc        /dev/block/bootdevice/by-name/prodpersist                         flags=display="Product Persist Image";backup=1
