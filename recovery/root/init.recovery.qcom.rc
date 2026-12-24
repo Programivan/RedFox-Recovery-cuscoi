@@ -16,11 +16,13 @@ on init
 on fs
     wait /dev/block/platform/soc/${ro.boot.bootdevice}
     symlink /dev/block/platform/soc/${ro.boot.bootdevice} /dev/block/bootdevice
-    start init_adsp
 
 on boot
     setprop sys.usb.config adb
     start adbd
+
+on property:sys.usb.state=adb
+    start init_adsp
 
 service set_permissive /system/bin/set_permissive.sh
     user root

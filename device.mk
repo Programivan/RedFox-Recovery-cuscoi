@@ -14,10 +14,10 @@ AB_OTA_POSTINSTALL_CONFIG += \
     FILESYSTEM_TYPE_system=ext4 \
     POSTINSTALL_OPTIONAL_system=true
 
-# Dynamic partitions
-PRODUCT_USE_DYNAMIC_PARTITIONS := true
-PRODUCT_PROPERTY_OVERRIDES += \
-    ro.virtual_ab.enabled=true
+# Dynamic partitions temporarily disabled for splash/no-ADB bisect
+# PRODUCT_USE_DYNAMIC_PARTITIONS := true
+# PRODUCT_PROPERTY_OVERRIDES += \
+#     ro.virtual_ab.enabled=true
 
 # Boot control HAL & slot switching (bootctl)
 PRODUCT_PACKAGES += \

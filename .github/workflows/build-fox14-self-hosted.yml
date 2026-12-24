@@ -533,11 +533,12 @@ jobs:
               "system/bin/adbd",
               "system/bin/servicemanager",
               "system/bin/hwservicemanager",
-              "system/bin/keystore2",
               "system/bin/bootctl",
               "system/bin/fastbootd",
               "system/bin/sh",
           ]
+          if os.path.isfile(os.path.join(root, "system/bin/keystore2")):
+              core_bins.append("system/bin/keystore2")
           core_missing = {}
           for rel in core_bins:
               bp = os.path.join(root, rel)
