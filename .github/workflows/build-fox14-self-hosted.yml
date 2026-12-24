@@ -349,6 +349,12 @@ jobs:
           cp -f device/motorola/cuscoi/Image device/motorola/cuscoi/prebuilt/kernel 2>/dev/null || cp -f device/motorola/cuscoi/Image.gz device/motorola/cuscoi/prebuilt/kernel 2>/dev/null || true
           test -s device/motorola/cuscoi/prebuilt/kernel
 
+          # Enforce device-tree keystore2.rc override if present (keeps keystore2 manual during splash debug)
+          if [ -f device/motorola/cuscoi/recovery/root/system/etc/init/keystore2.rc ]; then
+            mkdir -p "$OUT_DIR/target/product/cuscoi/recovery/root/system/etc/init"
+            cp -f device/motorola/cuscoi/recovery/root/system/etc/init/keystore2.rc "$OUT_DIR/target/product/cuscoi/recovery/root/system/etc/init/keystore2.rc"
+          fi
+
           mka -j2 recoveryimage
 
           PROD_OUT="$OUT_DIR/target/product/cuscoi"
@@ -437,8 +443,8 @@ jobs:
           assert 'name="theme_style" value="Black"' in style_xml, "Default theme is NOT Black!"
           ui_xml = open(f"{root}/twres/ui.xml").read()
           assert 'height="2400"' in ui_xml, "ui.xml does not declare height=2400!"
-          fstab = open(f"{root}/system/etc/recovery.fstab").read()
-          assert "wrappedkey_v0" in fstab and "metadata_encryption=" in fstab, "Missing FBE v2 wrappedkey_v0 in recovery.fstab!"
+          fstab = open(f"{root}/system/etc/recovery.fstab.crypto").read()
+          assert "wrappedkey_v0" in fstab and "metadata_encryption=" in fstab, "Missing FBE v2 wrappedkey_v0 in recovery.fstab.crypto!"
           flags = open(f"{root}/system/etc/twrp.flags").read()
           assert "/system_dlkm_image" in flags and "/super" in flags, "Missing full partitions in twrp.flags!"
           for bad in ["/bootloader", "/ddr", "/apdp", "/dev/block/sda"]:
