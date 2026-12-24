@@ -262,9 +262,9 @@ jobs:
         run: |
           FOX_DIR="$HOME/work/OrangeFox14"
           export OUT_DIR="$FOX_DIR/out"
-          mkdir -p "$FOX_DIR/device/motorola"
-          rm -rf "$FOX_DIR/device/motorola/cuscoi"
-          cp -r "$GITHUB_WORKSPACE/device_tree" "$FOX_DIR/device/motorola/cuscoi"
+          mkdir -p "$FOX_DIR/device/motorola/cuscoi"
+          # Preserve mtimes on unchanged files (skip only content-changed files) so soong_build/ckati aren't needlessly retriggered
+          rsync -rc --delete --exclude='.git' "$GITHUB_WORKSPACE/device_tree/" "$FOX_DIR/device/motorola/cuscoi/"
 
           if [ "$CLEAN_OUT" = "true" ]; then
             echo "Cleaning $OUT_DIR/target/product/cuscoi..."
@@ -325,8 +325,36 @@ jobs:
           export TW_MAX_BRIGHTNESS=4095
           export TW_DEFAULT_BRIGHTNESS=1780
           export WITH_DEXPREOPT=false
+          export GOGC=25
+          export GOMEMLIMIT=14GiB
+          export GOMAXPROCS=2
           export _JAVA_OPTIONS="-Xmx4g"
           export LC_ALL="C"
+
+          # Keep Android 14 soong_build inside RAM+zram (immune to env -i)
+          python3 - <<'PYEOF'
+          import os, re
+          p = "build/soong/cmd/soong_build/main.go"
+          if os.path.isfile(p):
+              s = open(p, "r").read()
+              if "REDFOX_GOMEMLIMIT_PATCH" not in s:
+                  if '"runtime/debug"' not in s:
+                      m = re.search(r'import\s*\(\n', s)
+                      assert m, f"import block not found in {p}"
+                      s = s[:m.end()] + '\t"runtime/debug"\n' + s[m.end():]
+                  m = re.search(r'func main\(\)\s*\{\n', s)
+                  assert m, f"func main() not found in {p}"
+                  inject = (
+                      "\t// REDFOX_GOMEMLIMIT_PATCH: keep soong_build inside RAM+zram\n"
+                      "\tdebug.SetGCPercent(25)\n"
+                      "\tdebug.SetMemoryLimit(14 << 30)\n"
+                  )
+                  s = s[:m.end()] + inject + s[m.end():]
+                  open(p, "w").write(s)
+                  print(f"Patched {p} with SetGCPercent(25) + SetMemoryLimit(14GiB)")
+              else:
+                  print(f"{p} already patched with REDFOX_GOMEMLIMIT_PATCH")
+          PYEOF
 
           if [ -f build/make/core/artifact_path_requirements.mk ]; then
             : > build/make/core/artifact_path_requirements.mk
